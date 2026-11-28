@@ -1,0 +1,749 @@
+# Interactions of yard-management (STANDARD.md Part B): every call this context
+# MAKES (technology + operation + business) and every event it consumes.
+#
+# MCP: the release builds cmd/mcp (21 tools: 10 read at L1, 11 write at L3, ADR 0007), but no
+# yard-management-mcp Service is deployed, so the builder reads no MCP surface and an mcp
+# trigger would not resolve. The write tools (request_move, cancel_move, place_hold,
+# release_hold, record_seal, secure_trailer, release_securing, open_yard_check,
+# open_inspection, record_inspection_item, complete_inspection) reach the same use cases as
+# the REST operations listed as triggers; add them as `via: mcp` triggers once the MCP
+# Service is deployed.
+#
+# No rest/mcp/a2a interaction: this context calls no sibling service live (CLAUDE.md
+# hard rule 4, ADR 0003; "There is no HTTP client to another service"). It has no A2A
+# agent. Facts of other contexts arrive as events (subscriptions below) and are kept
+# in local copies.
+#
+# The application services of internal/application/usecases are the methods of ONE type,
+# `Yard`: every use case below is `Yard`, and the purpose names the method
+# (e.g. CheckInVisit). Each event.publish interaction lists EVERY entry point that can
+# raise that event, including the policies that run inside a use case (CallToDoor and
+# ClearDoorAfterWork request hostler moves, NoShowFreesHolding cancels them,
+# AutoCompleteUnload completes door work). All 23 event types are raised by code, so
+# there is no declaredNotRaised entry. Events leave through the transactional outbox
+# (relay in cmd/relay), the integration types on warehouse.yard-management.events and
+# all 23 types again on warehouse.yard-management.analytics.
+apiVersion: warehouse/interactions/v1
+application: ../application.yaml
+
+interactions:
+  # --- VisitCheckedIn
+  - id: yard-publish-visit-checked-in
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.yardvisit.VisitCheckedIn }
+    business:
+      capability: yard.gate-control
+      process: gate-admission
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkInVisit, actor: "human:gate-clerk" }
+      purpose: "A tractor and driver passed the gate: the YardVisit is CHECKED_IN and its trailers are on site."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- VisitCheckedIn (analytics)
+  - id: yard-publish-visit-checked-in-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.yardvisit.VisitCheckedIn }
+    business:
+      capability: yard.gate-control
+      process: gate-admission
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkInVisit, actor: "human:gate-clerk" }
+      purpose: "A tractor and driver passed the gate: the YardVisit is CHECKED_IN and its trailers are on site. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- VisitRejected
+  - id: yard-publish-visit-rejected
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.yardvisit.VisitRejected }
+    business:
+      capability: yard.gate-control
+      process: gate-admission
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkInVisit, actor: "human:gate-clerk" }
+        - { kind: api, via: rest, ref: rejectAtGate, actor: "human:gate-clerk" }
+      purpose: "A visit was turned away at the gate (seal mismatch, suspended carrier or a gate clerk rejection) and is recorded as REJECTED."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- VisitRejected (analytics)
+  - id: yard-publish-visit-rejected-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.yardvisit.VisitRejected }
+    business:
+      capability: yard.gate-control
+      process: gate-admission
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkInVisit, actor: "human:gate-clerk" }
+        - { kind: api, via: rest, ref: rejectAtGate, actor: "human:gate-clerk" }
+      purpose: "A visit was turned away at the gate (seal mismatch, suspended carrier or a gate clerk rejection) and is recorded as REJECTED. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- VisitCheckedOut (analytics)
+  - id: yard-publish-visit-checked-out-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.yardvisit.VisitCheckedOut }
+    business:
+      capability: yard.gate-control
+      process: gate-departure
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkOutVisit, actor: "human:gate-clerk" }
+      purpose: "A YardVisit checked out of the gate with the trailers it takes; analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerDocked
+  - id: yard-publish-trailer-docked
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.trailer.TrailerDocked }
+    business:
+      capability: yard.trailer-tracking
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeMove, actor: "human:hostler" }
+        - { kind: api, via: rest, ref: cancelMove, actor: "human:yard-supervisor" }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentCancelled, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentRescheduled, actor: system }
+        - { kind: api, via: rest, ref: sweepMoveLeases, actor: "system" }
+        - { kind: schedule, ref: LeaseExpirySweep, actor: system }
+      purpose: "A trailer is at a door: a completed yard move, or a trailer returned to the door it left when its claimed move was cancelled or its lease expired."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerDocked (analytics)
+  - id: yard-publish-trailer-docked-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerDocked }
+    business:
+      capability: yard.trailer-tracking
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeMove, actor: "human:hostler" }
+        - { kind: api, via: rest, ref: cancelMove, actor: "human:yard-supervisor" }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentCancelled, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentRescheduled, actor: system }
+        - { kind: api, via: rest, ref: sweepMoveLeases, actor: "system" }
+        - { kind: schedule, ref: LeaseExpirySweep, actor: system }
+      purpose: "A trailer is at a door: a completed yard move, or a trailer returned to the door it left when its claimed move was cancelled or its lease expired. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerUndocked
+  - id: yard-publish-trailer-undocked
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.trailer.TrailerUndocked }
+    business:
+      capability: yard.trailer-tracking
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: claimNextMove, actor: "human:hostler" }
+        - { kind: api, via: rest, ref: checkOutVisit, actor: "human:gate-clerk" }
+      purpose: "A trailer left its door, because a hostler claimed its move or because its visit checked out with it."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerUndocked (analytics)
+  - id: yard-publish-trailer-undocked-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerUndocked }
+    business:
+      capability: yard.trailer-tracking
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: claimNextMove, actor: "human:hostler" }
+        - { kind: api, via: rest, ref: checkOutVisit, actor: "human:gate-clerk" }
+      purpose: "A trailer left its door, because a hostler claimed its move or because its visit checked out with it. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerParked (analytics)
+  - id: yard-publish-trailer-parked-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerParked }
+    business:
+      capability: yard.trailer-tracking
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeMove, actor: "human:hostler" }
+        - { kind: api, via: rest, ref: cancelMove, actor: "human:yard-supervisor" }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentCancelled, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentRescheduled, actor: system }
+        - { kind: api, via: rest, ref: sweepMoveLeases, actor: "system" }
+        - { kind: schedule, ref: LeaseExpirySweep, actor: system }
+      purpose: "A trailer is on a yard spot: a completed yard move, or a trailer returned to its origin spot; analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- DoorWorkStarted (analytics)
+  - id: yard-publish-door-work-started-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.DoorWorkStarted }
+    business:
+      capability: yard.door-work
+      process: door-work
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: startDoorWork, actor: "human:dock-operator" }
+        - { kind: event, ref: com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed, actor: system }
+      purpose: "Loading or unloading started on a docked trailer; analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- DoorWorkCompleted
+  - id: yard-publish-door-work-completed
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.trailer.DoorWorkCompleted }
+    business:
+      capability: yard.door-work
+      process: door-work
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeDoorWork, actor: "human:dock-operator" }
+        - { kind: event, ref: com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed, actor: system }
+      purpose: "Door work on a docked trailer ended with its resulting load state (AutoCompleteUnload does it when every ASN has a closed receipt)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- DoorWorkCompleted (analytics)
+  - id: yard-publish-door-work-completed-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.DoorWorkCompleted }
+    business:
+      capability: yard.door-work
+      process: door-work
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeDoorWork, actor: "human:dock-operator" }
+        - { kind: event, ref: com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed, actor: system }
+      purpose: "Door work on a docked trailer ended with its resulting load state (AutoCompleteUnload does it when every ASN has a closed receipt). Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerDeparted
+  - id: yard-publish-trailer-departed
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.trailer.TrailerDeparted }
+    business:
+      capability: yard.gate-control
+      process: gate-departure
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkOutVisit, actor: "human:gate-clerk" }
+      purpose: "A trailer left the site with its visit, with its dwell minutes, load state and seal."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerDeparted (analytics)
+  - id: yard-publish-trailer-departed-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerDeparted }
+    business:
+      capability: yard.gate-control
+      process: gate-departure
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkOutVisit, actor: "human:gate-clerk" }
+      purpose: "A trailer left the site with its visit, with its dwell minutes, load state and seal. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- SealExceptionRaised
+  - id: yard-publish-seal-exception-raised
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.trailer.SealExceptionRaised }
+    business:
+      capability: yard.seal-control
+      process: seal-verification
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkInVisit, actor: "human:gate-clerk" }
+      purpose: "The seal found on an arriving trailer differs from the seal the appointment expects."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- SealExceptionRaised (analytics)
+  - id: yard-publish-seal-exception-raised-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.SealExceptionRaised }
+    business:
+      capability: yard.seal-control
+      process: seal-verification
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkInVisit, actor: "human:gate-clerk" }
+      purpose: "The seal found on an arriving trailer differs from the seal the appointment expects. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerDwellExceeded
+  - id: yard-publish-trailer-dwell-exceeded
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.trailer.TrailerDwellExceeded }
+    business:
+      capability: yard.dwell-monitoring
+      process: dwell-monitoring
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: sweepDwell, actor: "system" }
+        - { kind: schedule, ref: DwellSweep, actor: system }
+      purpose: "A trailer on site reached the dwell threshold of its kind (raised once per trailer by the DwellSweep)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerDwellExceeded (analytics)
+  - id: yard-publish-trailer-dwell-exceeded-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerDwellExceeded }
+    business:
+      capability: yard.dwell-monitoring
+      process: dwell-monitoring
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: sweepDwell, actor: "system" }
+        - { kind: schedule, ref: DwellSweep, actor: system }
+      purpose: "A trailer on site reached the dwell threshold of its kind (raised once per trailer by the DwellSweep). Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerHeld (analytics)
+  - id: yard-publish-trailer-held-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerHeld }
+    business:
+      capability: yard.trailer-hold
+      process: trailer-hold
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: placeHold, actor: "human:dock-operator" }
+        - { kind: api, via: rest, ref: recordSeal, actor: "human:dock-operator" }
+        - { kind: api, via: rest, ref: completeInspection, actor: "human:inspector" }
+      purpose: "A trailer is on hold: a placed hold, a broken seal, or a failed inspection of a holdable trailer; analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerHoldReleased (analytics)
+  - id: yard-publish-trailer-hold-released-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerHoldReleased }
+    business:
+      capability: yard.trailer-hold
+      process: trailer-hold
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: releaseHold, actor: "human:dock-operator" }
+      purpose: "The hold of a trailer was released; analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerSecured
+  - id: yard-publish-trailer-secured
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.trailer.TrailerSecured }
+    business:
+      capability: yard.dock-safety
+      process: trailer-securing
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: secureTrailer, actor: "human:dock-operator" }
+      purpose: "A docked trailer is secured by vehicle restraint or wheel chocks (dock safety interlock, ADR 0013)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerSecured (analytics)
+  - id: yard-publish-trailer-secured-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerSecured }
+    business:
+      capability: yard.dock-safety
+      process: trailer-securing
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: secureTrailer, actor: "human:dock-operator" }
+      purpose: "A docked trailer is secured by vehicle restraint or wheel chocks (dock safety interlock, ADR 0013). Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerSecuringReleased
+  - id: yard-publish-trailer-securing-released
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.trailer.TrailerSecuringReleased }
+    business:
+      capability: yard.dock-safety
+      process: trailer-securing
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: releaseTrailerSecuring, actor: "human:dock-operator" }
+      purpose: "The securing of a docked trailer ended, so it may leave its door (dock safety interlock, ADR 0013)."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerSecuringReleased (analytics)
+  - id: yard-publish-trailer-securing-released-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerSecuringReleased }
+    business:
+      capability: yard.dock-safety
+      process: trailer-securing
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: releaseTrailerSecuring, actor: "human:dock-operator" }
+      purpose: "The securing of a docked trailer ended, so it may leave its door (dock safety interlock, ADR 0013). Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- YardMoveRequested (analytics)
+  - id: yard-publish-yard-move-requested-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.yardmove.YardMoveRequested }
+    business:
+      capability: yard.yard-moves
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: checkInVisit, actor: "human:gate-clerk" }
+        - { kind: api, via: rest, ref: requestMove, actor: "human:yard-supervisor" }
+        - { kind: api, via: rest, ref: completeDoorWork, actor: "human:dock-operator" }
+        - { kind: api, via: rest, ref: releaseTrailerSecuring, actor: "human:dock-operator" }
+        - { kind: api, via: rest, ref: claimNextMove, actor: "human:hostler" }
+        - { kind: api, via: rest, ref: checkOutVisit, actor: "human:gate-clerk" }
+        - { kind: event, ref: com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed, actor: system }
+      purpose: "A move was requested for a trailer and its destination reserved: a supervisor request, the visiting-driver move at the gate, or a policy move (CallToDoor, ClearDoorAfterWork); analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- YardMoveClaimed (analytics)
+  - id: yard-publish-yard-move-claimed-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.yardmove.YardMoveClaimed }
+    business:
+      capability: yard.yard-moves
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: claimNextMove, actor: "human:hostler" }
+      purpose: "A hostler claimed the next REQUESTED move with a lease; analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- YardMoveLeaseExpired (analytics)
+  - id: yard-publish-yard-move-lease-expired-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.yardmove.YardMoveLeaseExpired }
+    business:
+      capability: yard.yard-moves
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: sweepMoveLeases, actor: "system" }
+        - { kind: schedule, ref: LeaseExpirySweep, actor: system }
+      purpose: "The lease of a claimed hostler move ran out and the move returned to REQUESTED; analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- YardMoveCompleted (analytics)
+  - id: yard-publish-yard-move-completed-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.yardmove.YardMoveCompleted }
+    business:
+      capability: yard.yard-moves
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeMove, actor: "human:hostler" }
+      purpose: "A claimed move finished and the trailer arrived at its actual location; analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- YardMoveCancelled (analytics)
+  - id: yard-publish-yard-move-cancelled-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.yardmove.YardMoveCancelled }
+    business:
+      capability: yard.yard-moves
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: cancelMove, actor: "human:yard-supervisor" }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentCancelled, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow, actor: system }
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentRescheduled, actor: system }
+      purpose: "An open move was cancelled, by a supervisor or by NoShowFreesHolding when its appointment was cancelled, missed or moved; analytics-only fact."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- YardCheckClosed
+  - id: yard-publish-yard-check-closed
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.yardcheck.YardCheckClosed }
+    business:
+      capability: yard.yard-audit
+      process: yard-check
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: closeYardCheck, actor: "human:yard-supervisor" }
+      purpose: "A YardCheck was closed and reconciled with the trailers the model places at the site, reporting MISSING, WRONG_LOCATION and UNEXPECTED discrepancies."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- YardCheckClosed (analytics)
+  - id: yard-publish-yard-check-closed-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.yardcheck.YardCheckClosed }
+    business:
+      capability: yard.yard-audit
+      process: yard-check
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: closeYardCheck, actor: "human:yard-supervisor" }
+      purpose: "A YardCheck was closed and reconciled with the trailers the model places at the site, reporting MISSING, WRONG_LOCATION and UNEXPECTED discrepancies. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- InspectionCompleted
+  - id: yard-publish-inspection-completed
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.inspection.InspectionCompleted }
+    business:
+      capability: yard.trailer-inspection
+      process: trailer-inspection
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeInspection, actor: "human:inspector" }
+      purpose: "An inspection of a trailer was completed (PASSED or FAILED): the audit record of the yard."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- InspectionCompleted (analytics)
+  - id: yard-publish-inspection-completed-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.inspection.InspectionCompleted }
+    business:
+      capability: yard.trailer-inspection
+      process: trailer-inspection
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeInspection, actor: "human:inspector" }
+      purpose: "An inspection of a trailer was completed (PASSED or FAILED): the audit record of the yard. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- InspectionFailed
+  - id: yard-publish-inspection-failed
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.inspection.InspectionFailed }
+    business:
+      capability: yard.trailer-inspection
+      process: trailer-inspection
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeInspection, actor: "human:inspector" }
+      purpose: "A required item of an inspection failed, which holds the trailer in the same unit of work."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- InspectionFailed (analytics)
+  - id: yard-publish-inspection-failed-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.inspection.InspectionFailed }
+    business:
+      capability: yard.trailer-inspection
+      process: trailer-inspection
+      useCase: Yard
+      triggers:
+        - { kind: api, via: rest, ref: completeInspection, actor: "human:inspector" }
+      purpose: "A required item of an inspection failed, which holds the trailer in the same unit of work. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
+
+subscriptions:
+  - id: consume-dock-scheduling-appointments
+    operation:
+      asset: dock-scheduling/asyncapi
+      id: receiveDockSchedulingEvents
+      consumerOperation: receiveDockSchedulingEvents
+      event: { channel: warehouse.dock-scheduling.events, types: [com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentBooked, com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentRescheduled, com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentCancelled, com.warehouse.wms.dock-scheduling.dockappointment.DockAppointmentNoShow] }
+    business:
+      capability: yard.local-copies
+      process: appointment-copy
+      useCases: [Yard]
+      purpose: "Yard.ApplyAppointment folds the appointment into the AppointmentView; a cancelled, missed or moved appointment also runs NoShowFreesHolding, which cancels its open hostler TO_DOOR moves."
+  - id: consume-dock-scheduling-door-closures
+    operation:
+      asset: dock-scheduling/asyncapi
+      id: receiveDockSchedulingEvents
+      consumerOperation: receiveDockSchedulingEvents
+      event: { channel: warehouse.dock-scheduling.events, types: [com.warehouse.wms.dock-scheduling.dockcalendar.DoorClosureScheduled, com.warehouse.wms.dock-scheduling.dockcalendar.DoorClosureLifted] }
+    business:
+      capability: yard.local-copies
+      process: door-closure-copy
+      useCases: [Yard]
+      purpose: "Yard.ScheduleClosure and Yard.LiftClosure keep the DoorClosureView, so a closed door is refused as a move destination."
+  - id: consume-dock-scheduling-carriers
+    operation:
+      asset: dock-scheduling/asyncapi
+      id: receiveDockSchedulingEvents
+      consumerOperation: receiveDockSchedulingEvents
+      event: { channel: warehouse.dock-scheduling.events, types: [com.warehouse.wms.dock-scheduling.carrier.CarrierRegistered, com.warehouse.wms.dock-scheduling.carrier.CarrierSuspended, com.warehouse.wms.dock-scheduling.carrier.CarrierReinstated] }
+    business:
+      capability: yard.local-copies
+      process: carrier-registry-copy
+      useCases: [Yard]
+      purpose: "Yard.ApplyCarrierRegistered, ApplyCarrierSuspended and ApplyCarrierReinstated keep the CarrierView keyed by SCAC, which the suspended-carrier rule at the gate reads (ADR 0016)."
+  - id: consume-facility-layout-locations
+    operation:
+      asset: facility-layout/asyncapi
+      id: onFacilityEvent
+      consumerOperation: receiveFacilityEvents
+      event: { channel: warehouse.facility.events, types: [com.warehouse.wms.facility-layout.zone.ZoneRegistered, com.warehouse.wms.facility-layout.locationslot.LocationSlotRegistered, com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned] }
+    business:
+      capability: yard.local-copies
+      process: location-copy
+      useCases: [Yard]
+      purpose: "Yard.ApplyZone, ApplySlot and DecommissionSlot keep the LocationView: role Yard slots are spots, role Dock slots are doors with a dockFlow."
+  - id: consume-inbound-receiving-asns
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      consumerOperation: receiveInboundReceivingEvents
+      event: { channel: warehouse.inbound-receiving.events, types: [com.warehouse.wms.inbound-receiving.asn.ASNRegistered, com.warehouse.wms.inbound-receiving.asn.ASNCancelled] }
+    business:
+      capability: yard.local-copies
+      process: asn-copy
+      useCases: [Yard]
+      purpose: "Yard.RegisterAsn and Yard.CancelAsn keep the AsnContentView, which says which ASNs of an appointment are still active at check-in."
+  - id: consume-inbound-receiving-receipts
+    operation:
+      asset: inbound-receiving/asyncapi
+      id: receiveInboundReceivingEvents
+      consumerOperation: receiveInboundReceivingEvents
+      event: { channel: warehouse.inbound-receiving.events, types: [com.warehouse.wms.inbound-receiving.receipt.ReceiptOpened, com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed] }
+    business:
+      capability: yard.local-copies
+      process: receipt-copy
+      useCases: [Yard]
+      purpose: "Yard.OpenReceipt and Yard.CloseReceipt keep the ReceiptAtDoorView; a closed receipt runs AutoCompleteUnload, which completes the door work of the docked trailer when every ASN on it has a closed receipt."
+declaredNotRaised: []
