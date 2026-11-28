@@ -1,0 +1,29 @@
+# yard-management 0.1.4 (v0.1.4, 44d605e) - System Assets & Interaction Standard v0.4
+apiVersion: warehouse/system-assets/v1
+application: application.yaml
+release:
+  version: 0.1.4
+  tag: v0.1.4
+  commit: 44d605e784acd093ad5981a8809f9fae9cdf816b
+  chart: oci://ghcr.io/iqvo/yard-management:0.1.4
+  images:
+  - ghcr.io/iqvo/warehouse-infra/yard-management:44d605e-arm64
+  drift:
+  - cluster runs chart 'yard-management-0.1.0', not the released chart yard-management-0.1.4
+assets:
+- id: yard-management/openapi
+  kind: openapi
+  path: openapi/openapi.yaml
+  spec:
+    name: openapi
+    version: 3.0.3
+  version: 1.0.0
+  exposure: kong
+- id: yard-management/asyncapi
+  kind: asyncapi
+  path: asyncapi/asyncapi.yaml
+  spec:
+    name: asyncapi
+    version: 3.0.0
+  version: 1.0.0
+  exposure: kafka
