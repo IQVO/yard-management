@@ -27,13 +27,16 @@ var wantTools = map[string]string{
 	"record_seal": "L3", "open_yard_check": "L3", "secure_trailer": "L3", "release_securing": "L3",
 	"get_inspection": "L1", "list_trailer_inspections": "L1",
 	"open_inspection": "L3", "record_inspection_item": "L3", "complete_inspection": "L3",
+	// ADR 0021: three recommendations (L2, read-only) and the time-on-site check (L1).
+	"recommend_next_door": "L2", "propose_pickup_plan": "L2", "list_gate_record_gaps": "L2", "check_time_on_site": "L1",
 }
 
 // maxTools is the tool budget. Raising it is a deliberate, reviewed act (an
 // ADR 0007 amendment): TestToolSurface still pins the exact curated set. ADR 0013
 // raised it from fourteen to sixteen, ADR 0015 from sixteen to twenty-one (the
-// five compliance inspection tools).
-const maxTools = 21
+// five compliance inspection tools), ADR 0021 from twenty-one to twenty-five (the
+// four agent-feature tools, none of them a write).
+const maxTools = 25
 
 // floorClientPhrases are the actions of the gate clerk, the hostler and the
 // dock operator. They are floor-client actions on REST and must never be tools
@@ -146,9 +149,10 @@ func checkToolMetadata(t *testing.T, tool *sdk.Tool) {
 	// Read tools are read-only and L1; write tools are not read-only, are L3
 	// and carry an idempotencyKey.
 	switch level {
-	case "L1":
+	case "L1", "L2":
+		// L2 recommends from the read models: it is read-only like an L1 tool (ADR 0021).
 		if !tool.Annotations.ReadOnlyHint {
-			t.Errorf("L1 tool %q is not annotated read-only", tool.Name)
+			t.Errorf("%s tool %q is not annotated read-only", level, tool.Name)
 		}
 	case "L3":
 		if tool.Annotations.ReadOnlyHint {

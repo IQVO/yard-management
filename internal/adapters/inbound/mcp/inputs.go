@@ -129,3 +129,16 @@ type openYardCheckInput struct {
 	callArgs
 	SiteID string `json:"siteId" jsonschema:"the site to audit; at most one yard check is open per site"`
 }
+
+// --- agent feature inputs (ADR 0021) ------------------------------------------
+
+type proposePickupPlanInput struct {
+	AppointmentID string `json:"appointmentId,omitempty" jsonschema:"optional: the appointment reference the pickup was booked under; the trailer that came for it is planned. Give exactly one of appointmentId and trailerId"`
+	TrailerID     string `json:"trailerId,omitempty" jsonschema:"optional: the trailer to prepare for the pickup. Give exactly one of appointmentId and trailerId"`
+	PickupAt      string `json:"pickupAt" jsonschema:"RFC 3339 instant the carrier is due to pick the trailer up; it must be after now"`
+}
+
+type checkTimeOnSiteInput struct {
+	VisitID        string `json:"visitId" jsonschema:"the visit id, e.g. visit-1b4e28ba-2fa1-4d3c-8f6e-0a1b2c3d4e5f"`
+	ClaimedMinutes *int64 `json:"claimedMinutes,omitempty" jsonschema:"optional: the minutes on site a carrier claims (0 to 527040); the answer then adds the difference in minutes and a verdict. Never an amount of money"`
+}

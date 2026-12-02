@@ -199,6 +199,121 @@
   },
   {
     "_meta": {
+      "com.warehouse/authority": "L1"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Check the time a visit spent on site against the gate record (L1). Answers the recorded gate-in, the gate-out or ON_SITE (still on site: minutes run to asOf), REJECTED for a visit the gate turned away, the whole recorded minutes and the events with their timestamps. With claimedMinutes it adds differenceMinutes (claimed minus recorded) and a verdict (MATCHES_RECORD, EXCEEDS_RECORD, BELOW_RECORD). Minutes only, never an amount. Read-only; fails with visit-not-found for an unknown id and validation for a negative claim.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "claimedMinutes": {
+          "description": "optional: the minutes on site a carrier claims (0 to 527040); the answer then adds the difference in minutes and a verdict. Never an amount of money",
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "visitId": {
+          "description": "the visit id, e.g. visit-1b4e28ba-2fa1-4d3c-8f6e-0a1b2c3d4e5f",
+          "type": "string"
+        }
+      },
+      "required": [
+        "visitId"
+      ],
+      "type": "object"
+    },
+    "name": "check_time_on_site",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "asOf": {
+          "type": "string"
+        },
+        "claimedMinutes": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "differenceMinutes": {
+          "type": [
+            "null",
+            "integer"
+          ]
+        },
+        "events": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "at": {
+                "type": "string"
+              },
+              "event": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "event",
+              "at"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "gateIn": {
+          "type": "string"
+        },
+        "gateOut": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "recordedMinutes": {
+          "type": "integer"
+        },
+        "siteId": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "verdict": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "visitId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "visitId",
+        "siteId",
+        "status",
+        "gateIn",
+        "gateOut",
+        "asOf",
+        "recordedMinutes",
+        "events",
+        "claimedMinutes",
+        "differenceMinutes",
+        "verdict"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
       "com.warehouse/authority": "L3"
     },
     "annotations": {
@@ -2048,6 +2163,173 @@
   },
   {
     "_meta": {
+      "com.warehouse/authority": "L2"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "List where the gate record of a site does not add up (L2: findings with evidence; nothing is corrected). missingCheckOuts are visits still CHECKED_IN past the policy time (the detention free time, or the longest dwell threshold of the kinds the visit brought when the site declares no free time), with arrival, minutes on site, the limit and its source and the trailer ids. unseenTrailers are units a closed yard check saw that the board does not hold, with the check id, location and closing time (the latest five closed checks are read). unjudgedVisitIds are open visits the policy has no number to judge: they are not clean. A person decides any correction. Read-only; fails with site-not-found for a site with no known location.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "siteId": {
+          "description": "the site code (the facility-layout siteCode, e.g. WH1)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "siteId"
+      ],
+      "type": "object"
+    },
+    "name": "list_gate_record_gaps",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "asOf": {
+          "type": "string"
+        },
+        "checkedYardChecks": {
+          "type": "integer"
+        },
+        "missingCheckOuts": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "arrivedAt": {
+                "type": "string"
+              },
+              "code": {
+                "type": "string"
+              },
+              "limitMinutes": {
+                "type": "integer"
+              },
+              "limitSource": {
+                "type": "string"
+              },
+              "minutesOnSite": {
+                "type": "integer"
+              },
+              "overMinutes": {
+                "type": "integer"
+              },
+              "trailerIds": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "visitId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "visitId",
+              "arrivedAt",
+              "minutesOnSite",
+              "limitMinutes",
+              "overMinutes",
+              "limitSource",
+              "trailerIds"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "policy": {
+          "additionalProperties": false,
+          "properties": {
+            "declared": {
+              "type": "boolean"
+            },
+            "freeTimeMinutes": {
+              "type": [
+                "null",
+                "integer"
+              ]
+            }
+          },
+          "required": [
+            "declared",
+            "freeTimeMinutes"
+          ],
+          "type": "object"
+        },
+        "siteId": {
+          "type": "string"
+        },
+        "truncated": {
+          "type": "boolean"
+        },
+        "unjudgedVisitIds": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "unseenTrailers": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "locationCode": {
+                "type": "string"
+              },
+              "seenAt": {
+                "type": "string"
+              },
+              "unitNumber": {
+                "type": "string"
+              },
+              "yardCheckId": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "unitNumber",
+              "yardCheckId",
+              "locationCode",
+              "seenAt"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "siteId",
+        "asOf",
+        "policy",
+        "missingCheckOuts",
+        "unseenTrailers",
+        "unjudgedVisitIds",
+        "checkedYardChecks",
+        "truncated"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
       "com.warehouse/authority": "L1"
     },
     "annotations": {
@@ -3444,6 +3726,442 @@
         "departedAt",
         "openMoveId",
         "version"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L2"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Propose the preparation of a pickup (L2: a plan, no write). Give an appointment reference or a trailer id and the pickup time (RFC 3339). It chooses the trailer (the one that came for the appointment) and lists the steps still to do, timed backward from the pickup: the PRE_DOCK and PRE_DEPARTURE inspections the site policy requires and the trailer has not passed, the seal check of a loaded trailer, the move to a door (the appointment's door when the trailer may take it, else the first free door). Each step names the L3 tool that carries it out (open_inspection, record_seal, request_move) and its arguments; the human approves and calls them. The move takes the policy's hostler lease; inspections and the seal check use fixed planning allowances (durationSource says which). escalate is true, with escalationReasons, when a person must decide: unknown appointment, no trailer, a trailer on hold, with an open move or gone, no door, or no sequence that fits before the pickup. Read-only; a bad pickupAt or both or neither reference fails with validation, an unknown trailer with trailer-not-found.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "appointmentId": {
+          "description": "optional: the appointment reference the pickup was booked under; the trailer that came for it is planned. Give exactly one of appointmentId and trailerId",
+          "type": "string"
+        },
+        "pickupAt": {
+          "description": "RFC 3339 instant the carrier is due to pick the trailer up; it must be after now",
+          "type": "string"
+        },
+        "trailerId": {
+          "description": "optional: the trailer to prepare for the pickup. Give exactly one of appointmentId and trailerId",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pickupAt"
+      ],
+      "type": "object"
+    },
+    "name": "propose_pickup_plan",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "appointmentId": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "asOf": {
+          "type": "string"
+        },
+        "availableMinutes": {
+          "type": "integer"
+        },
+        "doorCode": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "escalate": {
+          "type": "boolean"
+        },
+        "escalationReasons": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "pickupAt": {
+          "type": "string"
+        },
+        "requiredMinutes": {
+          "type": "integer"
+        },
+        "shortfallMinutes": {
+          "type": "integer"
+        },
+        "siteId": {
+          "type": [
+            "null",
+            "string"
+          ]
+        },
+        "slackMinutes": {
+          "type": "integer"
+        },
+        "steps": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "arguments": {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              "authority": {
+                "type": "string"
+              },
+              "detail": {
+                "type": "string"
+              },
+              "durationSource": {
+                "type": "string"
+              },
+              "finishBy": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "minutes": {
+                "type": "integer"
+              },
+              "sequence": {
+                "type": "integer"
+              },
+              "startBy": {
+                "type": "string"
+              },
+              "tool": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "sequence",
+              "kind",
+              "startBy",
+              "finishBy",
+              "minutes",
+              "durationSource",
+              "detail",
+              "tool",
+              "authority",
+              "arguments"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "trailer": {
+          "additionalProperties": false,
+          "properties": {
+            "hold": {
+              "type": [
+                "null",
+                "string"
+              ]
+            },
+            "kind": {
+              "type": "string"
+            },
+            "loadState": {
+              "type": "string"
+            },
+            "location": {
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind",
+                "code"
+              ],
+              "type": [
+                "null",
+                "object"
+              ]
+            },
+            "state": {
+              "type": "string"
+            },
+            "trailerId": {
+              "type": "string"
+            },
+            "unitNumber": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "trailerId",
+            "unitNumber",
+            "kind",
+            "state",
+            "location",
+            "loadState",
+            "hold"
+          ],
+          "type": [
+            "null",
+            "object"
+          ]
+        }
+      },
+      "required": [
+        "siteId",
+        "asOf",
+        "pickupAt",
+        "appointmentId",
+        "trailer",
+        "doorCode",
+        "steps",
+        "requiredMinutes",
+        "availableMinutes",
+        "slackMinutes",
+        "shortfallMinutes",
+        "escalate",
+        "escalationReasons"
+      ],
+      "type": "object"
+    }
+  },
+  {
+    "_meta": {
+      "com.warehouse/authority": "L2"
+    },
+    "annotations": {
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Recommend which waiting trailer of a site should get the next free door (L2: recommends, changes nothing; the dock lead decides). Ranks the parked trailers by the minutes left on the yard policy's detention free time, least first (a site with no free time uses the dwell threshold of the trailer's kind; no number means no clock and the trailer ranks last), then longer dwell, then hazmat before reefer before none, then trailer id. Each row has a reasonCode, the free doors the trailer may take now and whether a PRE_DOCK inspection is still pending. Held trailers and trailers with an open move are not ranked: they are listed in excluded with the reason. Deterministic: the same yard gives the same ranking. Minutes only, never an amount. Act on it with request_move. Read-only; fails with site-not-found for a site with no known location.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "siteId": {
+          "description": "the site code (the facility-layout siteCode, e.g. WH1)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "siteId"
+      ],
+      "type": "object"
+    },
+    "name": "recommend_next_door",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "asOf": {
+          "type": "string"
+        },
+        "excluded": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "detail": {
+                "type": "string"
+              },
+              "reasonCode": {
+                "type": "string"
+              },
+              "trailerId": {
+                "type": "string"
+              },
+              "unitNumber": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "trailerId",
+              "unitNumber",
+              "reasonCode",
+              "detail"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "freeDoors": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "dockFlow": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "dockFlow"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "policy": {
+          "additionalProperties": false,
+          "properties": {
+            "declared": {
+              "type": "boolean"
+            },
+            "freeTimeMinutes": {
+              "type": [
+                "null",
+                "integer"
+              ]
+            }
+          },
+          "required": [
+            "declared",
+            "freeTimeMinutes"
+          ],
+          "type": "object"
+        },
+        "ranked": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "arrivedAt": {
+                "type": "string"
+              },
+              "basis": {
+                "type": "string"
+              },
+              "constraint": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "detail": {
+                "type": "string"
+              },
+              "dwellMinutes": {
+                "type": "integer"
+              },
+              "eligibleFreeDoors": {
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "kind": {
+                "type": "string"
+              },
+              "location": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "kind": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "code"
+                ],
+                "type": [
+                  "null",
+                  "object"
+                ]
+              },
+              "preDockInspectionPending": {
+                "type": "boolean"
+              },
+              "rank": {
+                "type": "integer"
+              },
+              "reasonCode": {
+                "type": "string"
+              },
+              "remainingMinutes": {
+                "type": [
+                  "null",
+                  "integer"
+                ]
+              },
+              "state": {
+                "type": "string"
+              },
+              "trailerId": {
+                "type": "string"
+              },
+              "unitNumber": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "rank",
+              "trailerId",
+              "unitNumber",
+              "kind",
+              "state",
+              "location",
+              "arrivedAt",
+              "dwellMinutes",
+              "remainingMinutes",
+              "basis",
+              "reasonCode",
+              "constraint",
+              "eligibleFreeDoors",
+              "preDockInspectionPending",
+              "detail"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "siteId": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "siteId",
+        "asOf",
+        "policy",
+        "freeDoors",
+        "ranked",
+        "excluded"
       ],
       "type": "object"
     }

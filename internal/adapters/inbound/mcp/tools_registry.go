@@ -35,7 +35,8 @@ var replayMeta = mcp.Meta{"com.warehouse/idempotency-replayed": true}
 
 // registerTools adds the ten read tools (L1) and the eleven write tools (L3) of
 // ADR 0007, ADR 0013 and ADR 0015 (the five inspection tools: two reads,
-// three writes): twenty-one in all.
+// three writes), and the four agent-feature tools of ADR 0021 (three L2 and one
+// L1 read): twenty-five in all.
 // Every annotations literal stays inline on its tool so the authority fitness
 // sensor can prove ReadOnlyHint (internal/architecture). The gate, hostler
 // and dock-operator actions (check-in, check-out, claim, complete, door work)
@@ -45,6 +46,7 @@ func (d Deps) registerTools(server *mcp.Server) {
 	d.registerReadTools(server)
 	d.registerWriteTools(server)
 	d.registerInspectionTools(server)
+	d.registerAgentTools(server)
 }
 
 // addRead registers one read tool. A handler error is returned to the SDK as

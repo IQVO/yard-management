@@ -6,18 +6,22 @@ import "github.com/modelcontextprotocol/go-sdk/mcp"
 // registered tool declares exactly one of these in its Meta under
 // authorityMetaKey; the fleet rule is .claude/rules/fleet/agent-authority.md.
 //
-//   - L1 reads facts of this context and changes nothing (the ten read
+//   - L1 reads facts of this context and changes nothing (the eleven read
 //     tools).
+//   - L2 recommends or reports a finding from the read models and changes nothing
+//     (recommend_next_door, propose_pickup_plan, list_gate_record_gaps, ADR 0021): a
+//     person decides, and carries a plan out through the L3 tools below.
 //   - L3 changes state: the caller is accountable and a human approval sits
-//     between the proposal and the call (the eleven write tools). No tool here
-//     computes a recommendation, so there is no L2, and no ADR grants L4: the
-//     `unused` linter rejects constants nothing references, so neither
-//     constant exists.
+//     between the proposal and the call (the eleven write tools). No ADR grants
+//     L4: the `unused` linter rejects constants nothing references, so that
+//     constant does not exist.
 const (
 	// authorityMetaKey is the tools/list _meta key carrying a tool's level.
 	authorityMetaKey = "com.warehouse/authority"
 	// authorityL1 reads facts and changes nothing.
 	authorityL1 = "L1"
+	// authorityL2 recommends and changes nothing.
+	authorityL2 = "L2"
 	// authorityL3 changes state on approval; the call is attributed.
 	authorityL3 = "L3"
 )
