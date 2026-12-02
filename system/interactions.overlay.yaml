@@ -10,8 +10,9 @@
 # Service is deployed.
 #
 # No rest/mcp/a2a interaction: this context calls no sibling service live (CLAUDE.md
-# hard rule 4, ADR 0003; "There is no HTTP client to another service"). It has no A2A
-# agent. Facts of other contexts arrive as events (subscriptions below) and are kept
+# hard rule 4, ADR 0003; "There is no HTTP client to another service"). It SERVES an A2A
+# agent (cmd/a2a, ADR 0020: yard_status L1, request_yard_move L3) but, like the MCP server, the
+# release deploys no A2A Service, so no a2a trigger resolves yet. Facts of other contexts arrive as events (subscriptions below) and are kept
 # in local copies.
 #
 # The application services of internal/application/usecases are the methods of ONE type,

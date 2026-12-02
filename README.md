@@ -14,12 +14,13 @@ Runtime: Go, hexagonal, real PostgreSQL and Kafka only (`DATABASE_URL`, `KAFKA_B
 
 ## Binaries
 
-One image carries five binaries (`Dockerfile` builds every `cmd/*`; the image entrypoint is `./api`).
+One image carries six binaries (`Dockerfile` builds every `cmd/*`; the image entrypoint is `./api`).
 
 | Binary | Role | Port |
 | --- | --- | --- |
 | `cmd/api` | REST API and the three Kafka consumers (dock-scheduling, facility-layout, inbound-receiving) | `:8080` |
 | `cmd/mcp` | MCP server, Streamable HTTP, ten read and eleven write tools | `:8090` |
+| `cmd/a2a` | A2A agent, JSON-RPC: `yard_status` (L1) and `request_yard_move` (L3) | `:8093` |
 | `cmd/relay` | transactional outbox to Kafka (CloudEvents) | `:8081` (`/healthz`) |
 | `cmd/yard-projector` | writer of the `analytics` schema | `:8091` |
 | `cmd/yard-reports` | read-only `/reports/*` | `:8092` |
