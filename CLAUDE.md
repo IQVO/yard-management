@@ -61,7 +61,9 @@ Design source: warehouse-docs `yard/model/model.yaml`.
    imports (`TestRuntimeBinaryHasNoInMemoryAdapters`).
 10. **No auth layer on REST, MCP or A2A** (fleet rule): never add bearer/JWT/API-key
     middleware (`TestNoAuthMiddlewareReintroduced`).
-11. **MCP authority** (ADR 0007): ten read tools at L1, eleven write tools at L3 (ADR 0015);
+11. **MCP authority** (ADR 0007): eleven read tools at L1 (ADR 0021 adds `check_time_on_site`), three L2 recommendations
+    (`recommend_next_door`, `propose_pickup_plan`, `list_gate_record_gaps`, ADR 0021: they change nothing, minutes only),
+    eleven write tools at L3 (ADR 0015);
     MCP writes stamp `initiated_by` into the event data, REST writes carry
     none (`TestEveryMCPToolDeclaresAuthority`, `TestMCPWriteToolsAreAtLeastL3`). The A2A agent (ADR 0020) has
     two skills: `yard_status` (L1) and `request_yard_move` (L3, the MCP `request_move` use case; events carry
