@@ -19,7 +19,7 @@ One image carries six binaries (`Dockerfile` builds every `cmd/*`; the image ent
 | Binary | Role | Port |
 | --- | --- | --- |
 | `cmd/api` | REST API and the three Kafka consumers (dock-scheduling, facility-layout, inbound-receiving) | `:8080` |
-| `cmd/mcp` | MCP server, Streamable HTTP, ten read and eleven write tools | `:8090` |
+| `cmd/mcp` | MCP server, Streamable HTTP, eleven read, three recommendation (L2) and eleven write tools | `:8090` |
 | `cmd/a2a` | A2A agent, JSON-RPC: `yard_status` (L1) and `request_yard_move` (L3) | `:8093` |
 | `cmd/relay` | transactional outbox to Kafka (CloudEvents) | `:8081` (`/healthz`) |
 | `cmd/yard-projector` | writer of the `analytics` schema | `:8091` |

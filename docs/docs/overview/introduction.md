@@ -37,7 +37,7 @@ CronJobs are switched off in infra until capacity is freed; see
 | Per-site rules: appointment required, holding spots, parking zones, dwell thresholds, lease length, seal mismatch action `FLAG` or `REJECT` (`YardPolicy`) | `PUT /sites/{siteId}/yard-policy` |
 | Yard facts for everyone else: thirteen integration events and ten analytics-only events | [Event catalogue](/docs/api-reference/events) |
 | Yard KPIs: dwell, door utilisation, hostler productivity, turn time, detention exposure, exception rates | `/reports/*` ([ADR 0011](/docs/adr/0011-kpi-standard-reports)) |
-| Agent access: ten read tools and eleven approval-gated write tools | [MCP tools](/docs/mcp/tools) |
+| Agent access: eleven read tools, three recommendation tools (next door, pickup plan, gate-record gaps) and eleven approval-gated write tools | [MCP tools](/docs/mcp/tools), [Agent features](/docs/mcp/agent-features) |
 
 ## What it does not own
 

@@ -1,7 +1,9 @@
 package memory
 
 import (
+	"cmp"
 	"context"
+	"slices"
 
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/domain/yardcheck"
@@ -43,6 +45,33 @@ func (r *Checks) FindByID(_ context.Context, id string) (*yardcheck.Check, error
 		return nil, ports.ErrNotFound
 	}
 	return yardcheck.Restore(snap)
+}
+
+// ListClosedBySite implements ports.CheckRepo.
+func (r *Checks) ListClosedBySite(_ context.Context, siteID string, limit int) ([]*yardcheck.Check, error) {
+	r.s.mu.Lock()
+	defer r.s.mu.Unlock()
+	var rows []yardcheck.Snapshot
+	for _, snap := range r.s.st.checks {
+		if snap.State == yardcheck.Closed && snap.SiteID == siteID {
+			rows = append(rows, snap)
+		}
+	}
+	slices.SortFunc(rows, func(a, b yardcheck.Snapshot) int {
+		return cmp.Or(b.ClosedAt.Compare(a.ClosedAt), cmp.Compare(b.ID, a.ID))
+	})
+	if limit >= 0 && len(rows) > limit {
+		rows = rows[:limit]
+	}
+	out := make([]*yardcheck.Check, 0, len(rows))
+	for _, snap := range rows {
+		c, err := yardcheck.Restore(snap)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
 }
 
 // Policies implements ports.PolicyRepo.
