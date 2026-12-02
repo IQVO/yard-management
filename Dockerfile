@@ -12,7 +12,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 
 COPY . .
 
-# Build EVERY cmd/* binary (api, mcp, relay, yard-projector, yard-reports) by looping over the cmd/ directories, so a new
+# Build EVERY cmd/* binary (api, mcp, a2a, relay, yard-projector, yard-reports) by looping over the cmd/ directories, so a new
 # composition root can never be merged with a Dockerfile that silently forgets
 # to build it (the first symptom would otherwise be a CrashLoopBackOff on
 # `exec: "/app/<binary>": no such file or directory`). Each binary lands in
@@ -42,6 +42,6 @@ COPY --from=build --chown=app:app /out/ ./
 USER 1000
 EXPOSE 8080
 # cmd/api is the service's main binary (HTTP on :8080). The other binaries
-# (mcp, relay, yard-projector, yard-reports) are run by the chart with
+# (mcp, a2a, relay, yard-projector, yard-reports) are run by the chart with
 # `command: ["/app/<dirname>"]`.
 ENTRYPOINT ["./api"]

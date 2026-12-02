@@ -110,6 +110,7 @@ One image (`Dockerfile` loops over `cmd/*`) carries five binaries. The chart
 | api | `/app/api` | on | 8080 (Service port 80) | `/healthz` startup + liveness, `/readyz` readiness | HPA optional (`autoscaling.api`), safe at N>1 |
 | relay | `/app/relay` | on (`relay.enabled`) | 8081 | `/healthz` | 1 is enough, N>1 is safe (`FOR UPDATE SKIP LOCKED`) |
 | mcp | `/app/mcp` | **off** (`mcp.enabled`) | 8090 | `/healthz`, `/readyz` | fixed |
+| a2a | `/app/a2a` | **off** (`a2a.enabled`) | 8093 | `/healthz` startup + liveness, `/readyz` readiness | fixed |
 | projector | `/app/yard-projector` | **off** (`analytics.enabled`) | 8091 (no Service) | `/healthz`, `/readyz` | fixed, one consumer group |
 | reports | `/app/yard-reports` | **off** (`analytics.enabled`) | 8092 (Service port 80) | `/healthz`, `/readyz` | fixed |
 | sweeps | CronJobs using `wget` | on (`sweeps.enabled`) | n/a | n/a | n/a |
@@ -118,7 +119,7 @@ On the k3s cluster (read 2026-11-10) only the api and the relay run; `mcp`, `ana
 `sweeps` are switched off by `warehouse-infra`
 ([What runs on the k3s cluster](#what-runs-on-the-k3s-cluster)).
 
-`cmd/api` and `cmd/mcp` only **enqueue** outbox rows. Without the relay no
+`cmd/api`, `cmd/mcp` and `cmd/a2a` only **enqueue** outbox rows. Without the relay no
 event ever leaves the service, which is why the relay is on by default.
 
 ## Deploying with Helm
