@@ -71,7 +71,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Ecosystem',
-      items: ['ecosystem/integration', 'mcp/tools'],
+      items: ['ecosystem/integration', 'mcp/tools', 'a2a/agent'],
     },
     {
       type: 'category',
@@ -161,6 +161,11 @@ const sidebars: SidebarsConfig = {
           type: 'link',
           label: '0018 Standard vocabulary on published facts: X12 214, CBV business step and disposition',
           href: '/docs/adr/0018-standard-vocabulary-on-published-facts',
+        },
+        {
+          type: 'link',
+          label: '0020 A2A inbound adapter: yard_status (L1) and request_yard_move (L3)',
+          href: '/docs/adr/0020-a2a-inbound-adapter',
         },
       ],
     },

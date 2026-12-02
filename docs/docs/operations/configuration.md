@@ -8,10 +8,10 @@ description: "Every environment variable read by each yard-management binary: na
 
 # Configuration
 
-`yard-management` ships **five binaries** (`cmd/api`, `cmd/mcp`, `cmd/relay`,
+`yard-management` ships **six binaries** (`cmd/api`, `cmd/mcp`, `cmd/a2a`, `cmd/relay`,
 `cmd/yard-projector`, `cmd/yard-reports`), all in one image. Each is configured
 only through environment variables: there is no config file, no flag and no
-secret-manager integration. REST, MCP and the reports are unauthenticated
+secret-manager integration. REST, MCP, A2A and the reports are unauthenticated
 fleet-wide, so there is no token or key to configure.
 
 There is **no in-memory mode and no log sink**. Every binary refuses to boot
@@ -75,6 +75,27 @@ Source: `cmd/mcp/config.go`, `cmd/mcp/wire.go`.
 `get_yard_dwell_report` tool answers no rows because the reader is not wired
 (`cmd/mcp/wire.go`, `mcpDeps`).
 
+## `cmd/a2a`
+
+Source: `cmd/a2a/config.go`, `cmd/a2a/wire.go`.
+
+| Variable | Default | Required? | Meaning | Chart value |
+| --- | --- | --- | --- | --- |
+| `A2A_ADDR` | `:8093` | no | Listen address of the A2A agent (JSON-RPC served at `/` and `/a2a`, the Agent Card at `/.well-known/agent-card.json`, plus `/healthz` and `/readyz`). | `a2a.httpAddr` |
+| `A2A_AGENT_URL` | none | **yes** | Absolute http(s) URL of this agent's JSON-RPC endpoint, advertised on the Agent Card. A relative, schemeless or host-less URL is a boot error naming the variable. | `a2a.agentUrl`, else the Service DNS name `http://<release>-a2a.<ns>.svc.cluster.local:8093/` |
+| `DATABASE_URL` | none | **yes** | Postgres DSN of the same OLTP database as the API. | `database.url` or `database.existingSecret` |
+| `MIGRATIONS_DATABASE_URL` | value of `DATABASE_URL` | no | Direct DSN for the boot migrations. `cmd/a2a` migrates on start like the API and MCP, so it can boot against a fresh database. | `database.migrationsExistingSecretKey` |
+| `SHUTDOWN_DRAIN_DELAY` | `5s` | no | As for the API. | `config.shutdownDrainDelay` |
+| `LOG_LEVEL` | `info` | no | As for the API. | `config.logLevel` |
+| `OTEL_SERVICE_NAME` | `yard-management-a2a` | no | `service.name` of this binary's spans and metrics. | `otel.serviceName` with the suffix `-a2a` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | no | OTLP/gRPC endpoint of the Collector, `host:port` or a URL. Export never blocks: an unreachable Collector costs telemetry, not availability ([ADR 0017](/docs/adr/0017-fleet-observability-standard)). | `otel.endpoint` (rendered only while `otel.enabled`) |
+| `SERVICE_VERSION` | `dev` | no | `service.version` of the resource, also the version on the Agent Card. | `serviceVersion`, else `image.tag`, else the chart `appVersion` |
+| `ENVIRONMENT` | `local` | no | `deployment.environment.name` of the resource (read by `telemetry.Setup`). | `environment` |
+
+`cmd/a2a` has no `KAFKA_BROKERS`: it starts no relay and no consumer and dials no broker. Its one write
+(`request_yard_move`) enqueues `YardMoveRequested` in the `outbox` table in the unit of work of the move, and `cmd/relay`
+drains it ([ADR 0020](/docs/adr/0020-a2a-inbound-adapter)).
+
 ## `cmd/relay`
 
 Source: `cmd/relay/main.go`. The relay does not run migrations: its poll fails
@@ -133,6 +154,7 @@ the OLTP tables.
 | --- | --- | --- |
 | `cmd/api` | liveness, always 200 | not draining **and** Postgres answers a ping **and** a Kafka broker answers a topic-less metadata request |
 | `cmd/mcp` | liveness | same as the API |
+| `cmd/a2a` | liveness | not draining **and** Postgres answers a ping (no Kafka check: this binary dials none) |
 | `cmd/yard-projector` (admin port) | liveness | not draining and Postgres (analytical) pings and Kafka answers metadata |
 | `cmd/yard-reports` | liveness | not draining and the read of the `analytics` freshness table succeeds: **not ready until the projector has created the schema** |
 | `cmd/relay` | liveness only (no `/readyz`) | n/a |
