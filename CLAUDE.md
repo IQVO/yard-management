@@ -10,8 +10,8 @@ and visiting drivers make, door work at the door, and yard checks. It is the
 source of dwell, door occupancy and yard-truck productivity facts.
 Dock-scheduling owns door TIME (appointments); this context owns the physical
 present. Aggregates `YardVisit`, `Trailer`, `YardMove`, `YardCheck`,
-`YardPolicy`, `Inspection`. Five binaries in one image: `cmd/api` (REST `:8080` and the three
-Kafka consumers), `cmd/mcp` (MCP `:8090`), `cmd/relay` (transactional outbox to
+`YardPolicy`, `Inspection`. Six binaries in one image: `cmd/api` (REST `:8080` and the three
+Kafka consumers), `cmd/mcp` (MCP `:8090`), `cmd/a2a` (A2A agent `:8093`, ADR 0020), `cmd/relay` (transactional outbox to
 Kafka, health on `:8081`), `cmd/yard-projector` (`:8091`, writer of the
 analytical database) and `cmd/yard-reports` (`:8092`, read-only `/reports/*`).
 Design source: warehouse-docs `yard/model/model.yaml`.
@@ -59,11 +59,13 @@ Design source: warehouse-docs `yard/model/model.yaml`.
 9. **Real Postgres and Kafka only.** `DATABASE_URL` and `KAFKA_BROKERS` are
    mandatory; `internal/adapters/outbound/memory` is a test double no binary
    imports (`TestRuntimeBinaryHasNoInMemoryAdapters`).
-10. **No auth layer on REST or MCP** (fleet rule): never add bearer/JWT/API-key
+10. **No auth layer on REST, MCP or A2A** (fleet rule): never add bearer/JWT/API-key
     middleware (`TestNoAuthMiddlewareReintroduced`).
 11. **MCP authority** (ADR 0007): ten read tools at L1, eleven write tools at L3 (ADR 0015);
     MCP writes stamp `initiated_by` into the event data, REST writes carry
-    none (`TestEveryMCPToolDeclaresAuthority`, `TestMCPWriteToolsAreAtLeastL3`).
+    none (`TestEveryMCPToolDeclaresAuthority`, `TestMCPWriteToolsAreAtLeastL3`). The A2A agent (ADR 0020) has
+    two skills: `yard_status` (L1) and `request_yard_move` (L3, the MCP `request_move` use case; events carry
+    `initiated_by {via: a2a, ...}`; `TestA2AAdapterDependencyRule`, `TestNoOutboundA2AClient`).
 12. **An ADR comes first** for a new cross-context contract, a new consumed or
     published type, a type moving between streams, or any auth. ADRs live in
     `docs/adr/`.
