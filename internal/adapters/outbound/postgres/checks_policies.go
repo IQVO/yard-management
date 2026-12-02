@@ -83,6 +83,26 @@ func (r *Checks) FindByID(ctx context.Context, id string) (*yardcheck.Check, err
 	return one(scanCheck(queryFor(ctx, r.pool).QueryRow(ctx, `SELECT `+checkColumns+` FROM yard_checks WHERE yard_check_id = $1`, id)))
 }
 
+// ListClosedBySite implements ports.CheckRepo: the latest closed first, so the gate-record gap read
+// (ADR 0021) looks at the most recent audits only.
+func (r *Checks) ListClosedBySite(ctx context.Context, siteID string, limit int) ([]*yardcheck.Check, error) {
+	rows, err := queryFor(ctx, r.pool).Query(ctx, `SELECT `+checkColumns+` FROM yard_checks
+		WHERE site_id = $1 AND state = 'CLOSED' ORDER BY closed_at DESC, yard_check_id DESC LIMIT $2`, siteID, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*yardcheck.Check
+	for rows.Next() {
+		c, err := scanCheck(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
 func scanCheck(row pgx.Row) (*yardcheck.Check, error) {
 	var (
 		s        yardcheck.Snapshot

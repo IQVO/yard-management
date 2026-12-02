@@ -90,6 +90,9 @@ type MoveRepo interface {
 type CheckRepo interface {
 	Save(ctx context.Context, c *yardcheck.Check) error
 	FindByID(ctx context.Context, id string) (*yardcheck.Check, error)
+	// ListClosedBySite returns at most limit CLOSED checks of the site, the latest closed first (ties by id
+	// descending). An open check is never listed (ADR 0021).
+	ListClosedBySite(ctx context.Context, siteID string, limit int) ([]*yardcheck.Check, error)
 }
 
 // InspectionRepo persists Inspection aggregates (ADR 0015). Save maps the

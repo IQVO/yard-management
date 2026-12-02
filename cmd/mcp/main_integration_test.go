@@ -200,7 +200,7 @@ func TestMCPOnRealPostgresAndKafka(t *testing.T) {
 		name string
 		run  func(*testing.T, *server, string, string, string)
 	}{
-		{"the surface is ten L1 reads and eleven L3 writes over stateless HTTP", surface},
+		{"the surface is eleven L1 reads, three L2 recommendations and eleven L3 writes over stateless HTTP", surface},
 		{"reads answer from the rows the REST use cases wrote", reads},
 		{"a write is idempotent, attributed and refuses with the REST slugs", writes},
 		{"two moves to one door: exactly one wins", doorRace},
@@ -223,7 +223,7 @@ func surface(t *testing.T, s *server, _, _, _ string) {
 	for _, tool := range tools.Tools {
 		level, _ := tool.Meta["com.warehouse/authority"].(string)
 		levels[tool.Name] = level
-		wantRead := level == "L1"
+		wantRead := level != "L3" // L1 reads and L2 recommendations are read-only (ADR 0021)
 		if tool.Annotations == nil || tool.Annotations.ReadOnlyHint != wantRead {
 			t.Errorf("%s: level %s with annotations %+v", tool.Name, level, tool.Annotations)
 		}
@@ -233,6 +233,7 @@ func surface(t *testing.T, s *server, _, _, _ string) {
 		"get_visit": "L1", "get_yard_policy": "L1", "get_yard_dwell_report": "L1",
 		"request_move": "L3", "cancel_move": "L3", "place_hold": "L3", "release_hold": "L3", "record_seal": "L3", "open_yard_check": "L3", "secure_trailer": "L3", "release_securing": "L3",
 		"get_inspection": "L1", "list_trailer_inspections": "L1", "open_inspection": "L3", "record_inspection_item": "L3", "complete_inspection": "L3",
+		"recommend_next_door": "L2", "propose_pickup_plan": "L2", "list_gate_record_gaps": "L2", "check_time_on_site": "L1",
 	}
 	if len(levels) != len(want) {
 		t.Fatalf("tools %v, want %v", levels, want)

@@ -71,7 +71,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Ecosystem',
-      items: ['ecosystem/integration', 'mcp/tools', 'a2a/agent'],
+      items: ['ecosystem/integration', 'mcp/tools', 'mcp/agent-features', 'a2a/agent'],
     },
     {
       type: 'category',

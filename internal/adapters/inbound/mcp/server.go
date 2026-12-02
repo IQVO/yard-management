@@ -14,6 +14,10 @@
 // gate clerk, the hostler and the dock operator (check-in, check-out, claim,
 // complete, door work) are floor-client actions on REST and are NOT tools.
 //
+// docs/adr/0021 adds four agent-feature tools over the same read models, none of
+// them a write: recommend_next_door, propose_pickup_plan and list_gate_record_gaps
+// (L2, they recommend and a person decides) and check_time_on_site (L1).
+//
 // This package depends inward on the application layer and the domain only --
 // never on an outbound adapter or the REST adapter -- and nothing else may
 // depend on it (internal/architecture's TestMCPAdapterDependencyRule). The
@@ -38,7 +42,11 @@ const (
 // instructions is what an MCP client is told about this server at initialize.
 const instructions = "Yard workflow of the warehouse: everything physically on site outside the four walls. Read with get_yard_board " +
 	"(the live map of spots, doors, trailers in motion and open moves of a site), list_trailers / get_trailer, list_moves, " +
-	"list_visits / get_visit, get_yard_policy and get_yard_dwell_report. Change things with request_move, cancel_move, place_hold, " +
+	"list_visits / get_visit, get_yard_policy and get_yard_dwell_report. Ask for advice with recommend_next_door (which waiting trailer " +
+	"gets the next free door), propose_pickup_plan (the steps that prepare a pickup, timed backward from it) and list_gate_record_gaps " +
+	"(visits with a missing check-out, units a yard check saw that the board lacks): each is an L2 answer that changes nothing, so a " +
+	"person decides and carries a plan out with the write tools. check_time_on_site (L1) says what the gate record supports for a visit, " +
+	"in minutes, and the difference from a claimed figure. Change things with request_move, cancel_move, place_hold, " +
 	"release_hold, record_seal and open_yard_check: each is an L3 write, so call it only for a change a human approved, send a " +
 	"unique idempotencyKey (a retry with the same key and arguments returns the first answer) and pass proposalId, approvedBy and " +
 	"agentId so the events it raises are attributable. Gate check-in and check-out, hostler claims and completions and dock-door " +

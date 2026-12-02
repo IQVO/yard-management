@@ -32,3 +32,4 @@ the authority.
 | [0018](./0018-standard-vocabulary-on-published-facts.md) | Standard vocabulary on published facts: X12 214 status, CBV business step and CBV disposition | Accepted (2026-11-17); refines 0004 |
 | [0019](./0019-idempotency-replay-classes.md) | Every problem type has a replay class; a retryable refusal is not stored under the Idempotency-Key | Accepted (2026-11-18); refines 0007, 0008 and 0016 |
 | [0020](./0020-a2a-inbound-adapter.md) | A2A inbound adapter: a third driving adapter with two skills, `yard_status` (L1) and `request_yard_move` (L3), over the use cases of REST and MCP | Accepted (2026-12-02); refines 0007 |
+| [0021](./0021-agent-features-next-door-pickup-plan-gaps-time-on-site.md) | Agent features: next-door recommendation, pickup preparation plan, gate-record gaps and time-on-site check, as four MCP tools (three L2, one L1) over the existing read models | Accepted (2026-12-02); refines 0007 and 0020 |
