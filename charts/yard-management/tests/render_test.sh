@@ -39,7 +39,7 @@ grep -A3 'envFrom:' <<<"$api_deployment" | grep -q "name: $configmap_name" \
 
 # The other components read their own explicit env and must NOT inherit the
 # api's ConfigMap (it would carry the api's consumer groups into them).
-for tpl in mcp-deployment relay-deployment projector-deployment reports-deployment sweeps-cronjob; do
+for tpl in mcp-deployment a2a-deployment relay-deployment projector-deployment reports-deployment sweeps-cronjob; do
   if helm template "$release" "$chart_dir" "${everything[@]}" --show-only "templates/$tpl.yaml" | grep -q 'configMapRef:'; then
     fail "$tpl.yaml must not mount the api ConfigMap"
   fi
@@ -73,6 +73,8 @@ api_vars=($(binary_env api))
 # shellcheck disable=SC2207
 mcp_vars=($(binary_env mcp))
 # shellcheck disable=SC2207
+a2a_vars=($(binary_env a2a))
+# shellcheck disable=SC2207
 relay_vars=($(binary_env relay))
 # shellcheck disable=SC2207
 projector_vars=($(binary_env yard-projector))
@@ -80,11 +82,12 @@ projector_vars=($(binary_env yard-projector))
 reports_vars=($(binary_env yard-reports))
 (( ${#api_vars[@]} >= 8 )) || fail "found only ${#api_vars[@]} env names in cmd/api; the scan is looking in the wrong place"
 (( ${#mcp_vars[@]} >= 4 )) || fail "found only ${#mcp_vars[@]} env names in cmd/mcp; the scan is looking in the wrong place"
+(( ${#a2a_vars[@]} >= 4 )) || fail "found only ${#a2a_vars[@]} env names in cmd/a2a; the scan is looking in the wrong place"
 (( ${#relay_vars[@]} >= 4 )) || fail "found only ${#relay_vars[@]} env names in cmd/relay; the scan is looking in the wrong place"
 (( ${#projector_vars[@]} >= 4 )) || fail "found only ${#projector_vars[@]} env names in cmd/yard-projector; the scan is looking in the wrong place"
 (( ${#reports_vars[@]} >= 4 )) || fail "found only ${#reports_vars[@]} env names in cmd/yard-reports; the scan is looking in the wrong place"
 # MIGRATIONS_DATABASE_URL is read by the shared Postgres adapter
-# (postgres.MigrationsURL) in api and mcp, not by a cmd/ literal; the relay's
+# (postgres.MigrationsURL) in api, mcp and a2a, not by a cmd/ literal; the relay's
 # DATABASE_URL by postgres.EnvDatabaseURL; ANALYTICS_CONSUMER_GROUP by the Kafka
 # adapter's constant (projector).
 # ENVIRONMENT (deployment.environment.name) is read by telemetry.Setup inside
@@ -92,11 +95,12 @@ reports_vars=($(binary_env yard-reports))
 # OTEL_SERVICE_NAME, OTEL_EXPORTER_OTLP_ENDPOINT and SERVICE_VERSION are read in
 # cmd/*/telemetry.go, so the scan above already requires them.
 assert_env_rendered mcp-deployment.yaml "${mcp_vars[@]}" MIGRATIONS_DATABASE_URL ENVIRONMENT
+assert_env_rendered a2a-deployment.yaml "${a2a_vars[@]}" MIGRATIONS_DATABASE_URL ENVIRONMENT
 assert_env_rendered relay-deployment.yaml "${relay_vars[@]}" DATABASE_URL ENVIRONMENT
 assert_env_rendered projector-deployment.yaml "${projector_vars[@]}" ANALYTICS_CONSUMER_GROUP ENVIRONMENT
 assert_env_rendered reports-deployment.yaml "${reports_vars[@]}" ENVIRONMENT
 for var in OTEL_SERVICE_NAME OTEL_EXPORTER_OTLP_ENDPOINT SERVICE_VERSION; do
-  for vars_name in api_vars mcp_vars relay_vars projector_vars reports_vars; do
+  for vars_name in api_vars mcp_vars a2a_vars relay_vars projector_vars reports_vars; do
     eval "scanned=\" \${$vars_name[*]} \""
     [[ "$scanned" == *" $var "* ]] || fail "the env scan of $vars_name does not see $var: cmd/*/telemetry.go reads it with getenv(\"$var\")"
   done
@@ -122,6 +126,7 @@ $want"
 }
 assert_documented api "${api_vars[@]}" MIGRATIONS_DATABASE_URL ENVIRONMENT
 assert_documented mcp "${mcp_vars[@]}" MIGRATIONS_DATABASE_URL ENVIRONMENT
+assert_documented a2a "${a2a_vars[@]}" MIGRATIONS_DATABASE_URL ENVIRONMENT
 assert_documented relay "${relay_vars[@]}" DATABASE_URL ENVIRONMENT
 assert_documented yard-projector "${projector_vars[@]}" ANALYTICS_CONSUMER_GROUP ENVIRONMENT
 assert_documented yard-reports "${reports_vars[@]}" ENVIRONMENT
@@ -197,6 +202,26 @@ grep -A4 'name: DATABASE_URL$' <<<"$mcp_dep" | grep -q 'secretKeyRef:' || fail "
 grep -q 'command: \["/app/mcp"\]' <<<"$mcp_dep" || fail "the mcp Deployment must run /app/mcp"
 if helm template "$release" "$chart_dir" "${base[@]}" | grep -q 'app.kubernetes.io/component: mcp'; then fail "an mcp resource rendered with default values"; fi
 
+# --- a2a -------------------------------------------------------------------------------
+a2a_dep="$(helm template "$release" "$chart_dir" "${base[@]}" --set a2a.enabled=true --show-only templates/a2a-deployment.yaml)"
+grep -A4 'name: DATABASE_URL$' <<<"$a2a_dep" | grep -q 'secretKeyRef:' || fail "the a2a DATABASE_URL must come from a Secret"
+[[ "$(env_value "$a2a_dep" A2A_ADDR)" == ":8093" ]] || fail "the a2a agent must listen on :8093"
+[[ "$(env_value "$a2a_dep" A2A_AGENT_URL)" == "http://yard-management-a2a.default.svc.cluster.local:8093/" ]] \
+  || fail "A2A_AGENT_URL must default to the in-cluster Service DNS, absolute"
+tuned_url="$(helm template "$release" "$chart_dir" "${base[@]}" --set a2a.enabled=true --set a2a.agentUrl=https://gw.example/api/a2a/yard-management/ --show-only templates/a2a-deployment.yaml)"
+[[ "$(env_value "$tuned_url" A2A_AGENT_URL)" == "https://gw.example/api/a2a/yard-management/" ]] || fail "a2a.agentUrl must override A2A_AGENT_URL"
+grep -q 'command: \["/app/a2a"\]' <<<"$a2a_dep" || fail "the a2a Deployment must run /app/a2a"
+if grep -q 'name: KAFKA_BROKERS' <<<"$a2a_dep"; then fail "cmd/a2a dials no Kafka: the Deployment must not render KAFKA_BROKERS"; fi
+if helm template "$release" "$chart_dir" "${base[@]}" | grep -q 'app.kubernetes.io/component: a2a'; then fail "an a2a resource rendered with default values"; fi
+# The route: Agent Router parentRefs from values, never defaulted from the Kong gatewayApi, no Kong annotation.
+a2a_route="$(helm template "$release" "$chart_dir" "${base[@]}" --set a2a.enabled=true --set a2a.route.enabled=true \
+  --set a2a.route.parentRefs[0].name=agent-router --set a2a.route.parentRefs[0].namespace=envoy-gateway-system --show-only templates/a2a-route.yaml)"
+grep -q 'name: agent-router' <<<"$a2a_route" || fail "the a2a route must attach to the parentRefs of a2a.route.parentRefs"
+if grep -q 'konghq.com' <<<"$a2a_route"; then fail "the a2a route must carry no konghq.com annotation (Agent Router, not Kong)"; fi
+if grep -qE 'warehouse-gateway|namespace: kong' <<<"$(helm template "$release" "$chart_dir" "${base[@]}" --set gatewayApi.enabled=true --set 'gatewayApi.parentRefs[0].name=warehouse-gateway' --set 'gatewayApi.parentRefs[0].namespace=kong' --set 'gatewayApi.hosts[0].path=/api/yard-management' --set a2a.enabled=true --set a2a.route.enabled=true --set a2a.route.parentRefs[0].name=agent-router --set a2a.route.parentRefs[0].namespace=envoy-gateway-system --show-only templates/a2a-route.yaml)"; then
+  fail "the a2a route must not fall back to the Kong gatewayApi.parentRefs"
+fi
+
 # --- sweeps ----------------------------------------------------------------------------
 sweeps="$(helm template "$release" "$chart_dir" "${base[@]}" --show-only templates/sweeps-cronjob.yaml)"
 grep -q 'value: "http://yard-management:80/dwell-sweeps"' <<<"$sweeps" || fail "the dwell CronJob must POST to /dwell-sweeps on the api Service"
@@ -241,6 +266,7 @@ expect_refusal "kafka switched off" "Kafka cannot be switched off" "${base[@]}" 
 expect_refusal "EVENT_PUBLISHER through extraEnv" "EVENT_PUBLISHER" "${base[@]}" --set 'extraEnv[0].name=EVENT_PUBLISHER' --set 'extraEnv[0].value=log'
 expect_refusal "a *_MODE through extraEnv" "_MODE" "${base[@]}" --set 'extraEnv[0].name=DEMAND_MODE' --set 'extraEnv[0].value=off'
 expect_refusal "a *_MODE through mcp.extraEnv" "_MODE" "${base[@]}" --set mcp.enabled=true --set 'mcp.extraEnv[0].name=LAYOUT_MODE' --set 'mcp.extraEnv[0].value=off'
+expect_refusal "a *_MODE through a2a.extraEnv" "_MODE" "${base[@]}" --set a2a.enabled=true --set 'a2a.extraEnv[0].name=LAYOUT_MODE' --set 'a2a.extraEnv[0].value=off'
 expect_refusal "a *_MODE through relay.extraEnv" "_MODE" "${base[@]}" --set 'relay.extraEnv[0].name=LAYOUT_MODE' --set 'relay.extraEnv[0].value=off'
 expect_refusal "a grace period under 20s" "terminationGracePeriodSeconds" "${base[@]}" --set terminationGracePeriodSeconds=19
 expect_refusal "no grace period" "terminationGracePeriodSeconds" "${base[@]}" --set terminationGracePeriodSeconds=0
@@ -325,7 +351,7 @@ fallback="$(helm template "$release" "$chart_dir" "${base[@]}" --set image.tag= 
 [[ "$(env_value "$fallback" SERVICE_VERSION)" == "$(awk -F'"' '/^appVersion:/ {print $2}' "$chart_dir/Chart.yaml")" ]] \
   || fail "SERVICE_VERSION must fall back to the chart appVersion"
 # The four names belong to the chart: no extraEnv list may redefine them.
-for list in extraEnv mcp.extraEnv relay.extraEnv analytics.projector.extraEnv analytics.reports.extraEnv; do
+for list in extraEnv mcp.extraEnv a2a.extraEnv relay.extraEnv analytics.projector.extraEnv analytics.reports.extraEnv; do
   for name in ENVIRONMENT SERVICE_VERSION OTEL_EXPORTER_OTLP_ENDPOINT OTEL_SERVICE_NAME; do
     expect_refusal "$name through $list" "$name" "${base[@]}" "${everything[@]}" --set "$list[0].name=$name" --set "$list[0].value=x"
   done
@@ -333,7 +359,7 @@ done
 
 # ALL optional components render TOGETHER (ct lint's values file).
 together="$(helm template "$release" "$chart_dir" "${base[@]}" "${everything[@]}")"
-for component in api relay mcp analytics-projector analytics-reports sweep-dwell sweep-move-leases; do
+for component in api relay mcp a2a analytics-projector analytics-reports sweep-dwell sweep-move-leases; do
   grep -q "app.kubernetes.io/component: $component" <<<"$together" \
     || fail "every component must render together; $component is missing"
 done

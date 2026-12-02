@@ -75,12 +75,16 @@ Name of the Secret holding DATABASE_URL: the operator's own
 {{- end }}
 
 {{/*
-Fully qualified names of the MCP server, the relay and the analytics
+Fully qualified names of the MCP server, the A2A agent, the relay and the analytics
 components. The reports Service carries the same name as its Deployment
 (different kinds, one name), like the api component.
 */}}
 {{- define "yard-management.mcpFullname" -}}
 {{- include "yard-management.fullname" . }}-mcp
+{{- end }}
+
+{{- define "yard-management.a2aFullname" -}}
+{{- include "yard-management.fullname" . }}-a2a
 {{- end }}
 
 {{- define "yard-management.relayFullname" -}}
@@ -119,7 +123,7 @@ reachable, costing telemetry only). Call with
   (dict "root" . "suffix" "<component>")
 OTEL_SERVICE_NAME is otel.serviceName for the api (empty suffix) and
 <otel.serviceName>-<suffix> for the others, the same names the binaries default
-to (mcp, relay, projector, reports).
+to (mcp, a2a, relay, projector, reports).
 */}}
 {{- define "yard-management.telemetryEnv" -}}
 {{- $root := .root -}}
@@ -226,9 +230,11 @@ Deployment (always rendered) includes it, so a mis-set release fails
 {{- include "yard-management.requireConsumerGroups" . -}}
 {{- include "yard-management.requireNoInMemoryEnv" (dict "list" .Values.extraEnv "where" "extraEnv") -}}
 {{- include "yard-management.requireNoInMemoryEnv" (dict "list" .Values.mcp.extraEnv "where" "mcp.extraEnv") -}}
+{{- include "yard-management.requireNoInMemoryEnv" (dict "list" .Values.a2a.extraEnv "where" "a2a.extraEnv") -}}
 {{- include "yard-management.requireNoInMemoryEnv" (dict "list" .Values.relay.extraEnv "where" "relay.extraEnv") -}}
 {{- include "yard-management.requireNoChartOwnedEnv" (dict "list" .Values.extraEnv "where" "extraEnv") -}}
 {{- include "yard-management.requireNoChartOwnedEnv" (dict "list" .Values.mcp.extraEnv "where" "mcp.extraEnv") -}}
+{{- include "yard-management.requireNoChartOwnedEnv" (dict "list" .Values.a2a.extraEnv "where" "a2a.extraEnv") -}}
 {{- include "yard-management.requireNoChartOwnedEnv" (dict "list" .Values.relay.extraEnv "where" "relay.extraEnv") -}}
 {{- include "yard-management.requireNoChartOwnedEnv" (dict "list" .Values.analytics.projector.extraEnv "where" "analytics.projector.extraEnv") -}}
 {{- include "yard-management.requireNoChartOwnedEnv" (dict "list" .Values.analytics.reports.extraEnv "where" "analytics.reports.extraEnv") -}}

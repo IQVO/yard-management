@@ -101,7 +101,7 @@ resources:
 # version-guarded, the occupancy invariants are partial unique indexes behind
 # per-location advisory locks (ADR 0005), and the consumers run under stable
 # consumer groups and claim the CloudEvents id in the same transaction as the
-# effect (ADR 0009); it has not been load-tested. mcp, relay, projector and
+# effect (ADR 0009); it has not been load-tested. mcp, a2a, relay, projector and
 # reports have no block here (their replica counts are fixed values).
 autoscaling:
   api:
@@ -118,7 +118,7 @@ config:
   logLevel: "info"                   # LOG_LEVEL: debug | info | warn (or warning) | error
   # SHUTDOWN_DRAIN_DELAY: wait after /readyz flips before closing the
   # listener. Empty = not rendered; the binary defaults to 5s. Also rendered
-  # into mcp and reports.
+  # into mcp, a2a and reports.
   shutdownDrainDelay: ""
   # The three consumer groups of cmd/api (ADR 0009). REQUIRED, never defaulted
   # by the binary (a process started by hand must not join a live group by
@@ -147,7 +147,7 @@ database:
   migrationsExistingSecretKey: "MIGRATIONS_DATABASE_URL"
 
 # Kafka is the only runtime: KAFKA_BROKERS is MANDATORY and always rendered
-# into api, mcp, relay and the projector. The chart refuses to render without
+# into api, mcp, a2a, relay and the projector. The chart refuses to render without
 # kafka.brokers (comma-separated; warehouse-infra supplies it through
 # _platform.yaml). `enabled` is kept ONLY so values written for the sibling
 # charts still render: it may be true, never false. Produced topics:
@@ -274,6 +274,62 @@ mcp:
     path: "/api/mcp/yard-management"
     # Route timeout (HTTPRoute rule timeouts.request). "0s" disables it: Envoy's 15s
     # default would cut MCP Streamable HTTP responses that stream over SSE.
+    timeouts:
+      request: "0s"
+    parentRefs:
+      - name: ""
+        namespace: ""
+        sectionName: "http"
+  extraEnv: []
+  resources:
+    limits:
+      cpu: 500m
+      memory: 256Mi
+    requests:
+      cpu: 100m
+      memory: 128Mi
+
+# --- A2A agent (docs/adr/0020) ---
+# The Agent2Agent agent (cmd/a2a, JSON-RPC over HTTP): the third driving adapter
+# over the SAME use cases as the REST and MCP surfaces. Skills: yard_status (L1,
+# read) and request_yard_move (L3, write: the request_move use case behind the
+# idempotency guard, events attributed initiated_by {via: a2a}). DISABLED by
+# default. Enabling it renders its own Deployment + Service (component=a2a) over
+# the same OLTP database, JSON-RPC at "/" and "/a2a", the Agent Card at
+# /.well-known/agent-card.json and GET /healthz and /readyz probes, command
+# /app/a2a. Env names in templates/a2a-deployment.yaml match cmd/a2a. Its write
+# enqueues an outbox row that the relay drains, so it starts no relay and no
+# consumer and dials no Kafka (no KAFKA_BROKERS). A2A carries delegation only:
+# the facts still leave as CloudEvents through the outbox. No auth: A2A
+# endpoints are unauthenticated fleet-wide.
+a2a:
+  enabled: false
+  replicaCount: 1
+  # A2A_ADDR the binary listens on; keep in sync with service.targetPort.
+  # (8080 api, 8090 mcp, 8091 projector admin, 8092 reports, so 8093.)
+  httpAddr: ":8093"
+  # Absolute URL advertised on the Agent Card (A2A_AGENT_URL, mandatory in the
+  # binary). Empty defaults to this release's in-cluster Service DNS
+  # (http://<release>-a2a.<ns>.svc.cluster.local:8093/); warehouse-infra can
+  # override it with the Agent Router path when the agent must be reachable
+  # off-cluster.
+  agentUrl: ""
+  service:
+    type: ClusterIP
+    port: 8093
+    targetPort: 8093
+  # Agent Router exposure of the A2A agent (a2a-route.yaml): host path
+  # /api/a2a/<context> rewritten to / (JSON-RPC root; the well-known agent
+  # card stays reachable under the same prefix). Off by default;
+  # warehouse-infra turns it on and supplies the parentRefs from the
+  # `a2a.route.parentRefs` anchor of helm-values/_platform.yaml (the shared
+  # `agent-router` Gateway). There is deliberately NO fallback to
+  # gatewayApi.parentRefs: that is the Kong Gateway, which serves REST only.
+  route:
+    enabled: false
+    path: "/api/a2a/yard-management"
+    # Route timeout (HTTPRoute rule timeouts.request). "0s" disables it: Envoy's 15s
+    # default would cut long A2A calls and streamed (SSE) responses.
     timeouts:
       request: "0s"
     parentRefs:
