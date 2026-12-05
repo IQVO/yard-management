@@ -80,17 +80,23 @@ func TestRouterExportsRequestDurationByRoutePattern(t *testing.T) {
 
 // The reports router (cmd/yard-reports) and the probe-only admin router
 // (cmd/yard-projector) are chi routers too: the same Tier 1 histogram.
+// /healthz is the one route the fleet keeps OUT of that histogram (kubelet
+// probes would otherwise dominate every RED panel), so /readyz carries the
+// proof here — and the /healthz exclusion is asserted in the negative.
 func TestReportsAndAdminRoutersExportRequestDuration(t *testing.T) {
 	reader := manualMeter(t)
-	reports := inboundhttp.NewReportsRouter(&inboundhttp.Server{ServiceName: "yard-management-reports"})
+	reports := inboundhttp.NewReportsRouter(&inboundhttp.Server{ServiceName: "yard-management-reports", Readiness: inboundhttp.NewReadiness(0, 0)})
 	admin := inboundhttp.NewAdminRouter(inboundhttp.NewReadiness(0, 0), nil, "yard-management-projector")
 
-	reports.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	reports.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	admin.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/readyz", nil))
 
 	routes := durationRoutes(t, reader)
-	if !routes["/healthz"] || !routes["/readyz"] {
-		t.Fatalf("http.route labels = %v, want /healthz (reports) and /readyz (admin)", routes)
+	if !routes["/readyz"] {
+		t.Fatalf("http.route labels = %v, want /readyz from both routers", routes)
+	}
+	if routes["/healthz"] {
+		t.Fatalf("http.route labels = %v, want /healthz excluded from the histogram", routes)
 	}
 }
 

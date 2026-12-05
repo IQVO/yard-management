@@ -137,3 +137,16 @@ func TestRouterDoesNotLogTheProbes(t *testing.T) {
 		t.Fatalf("probes were logged: %s", buf.String())
 	}
 }
+
+func TestRouterDoesNotTraceTheLivenessProbe(t *testing.T) {
+	prevTP := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(prevTP) })
+	recorder := tracetest.NewSpanRecorder()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	logger := slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil))
+	router := routes(http.NotFoundHandler(), testCard(), allUp(), logger, defaultServiceName)
+	router.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if spans := recorder.Ended(); len(spans) != 0 {
+		t.Fatalf("/healthz produced %d spans, want none: probes must stay out of traces", len(spans))
+	}
+}
