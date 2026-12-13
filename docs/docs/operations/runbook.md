@@ -185,8 +185,8 @@ wrapped in a bounded retry (6 attempts, doubling from 500 ms).
 
 | Topic | Direction | Group / writer | Notes |
 | --- | --- | --- | --- |
-| `warehouse.yard-management.events` | produced | relay | thirteen integration types, key = aggregate id, 8 partitions |
-| `warehouse.yard-management.analytics` | produced | relay | the same thirteen types (same id) plus ten analytics-only types |
+| `warehouse.yard-management.events` | produced | relay | fourteen integration types, key = aggregate id, 8 partitions |
+| `warehouse.yard-management.analytics` | produced | relay | the same fourteen types (same id) plus ten analytics-only types |
 | `warehouse.yard-management.events.dlq` | produced | relay | rows the encoder can never encode, verbatim, header `dlq-reason` |
 | `warehouse.dock-scheduling.events` | consumed | `DOCK_SCHEDULING_CONSUMER_GROUP` (api) | appointments, door closures, carriers |
 | `warehouse.facility.events` | consumed | `FACILITY_CONSUMER_GROUP` (api) | zones, location slots |

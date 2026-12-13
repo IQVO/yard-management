@@ -27,7 +27,7 @@ Design source: warehouse-docs `yard/model/model.yaml`.
    decode ONLY through `internal/adapters/kafka/cloudevents/`; `type` is
    `com.warehouse.wms.yard-management.<entity>.<EventName>` (`<entity>` one of
    `yardvisit`, `trailer`, `yardmove`, `yardcheck`, `inspection`). A breaking payload change
-   is a new `.v2` type. Thirteen integration types on
+   is a new `.v2` type. Fourteen integration types on
    `warehouse.yard-management.events`, mirrored with the same `id` on
    `warehouse.yard-management.analytics`; ten more are analytics-only (ADR
    0004, ADR 0010, ADR 0013, ADR 0015). Payloads: `apis/asyncapi.yaml`
