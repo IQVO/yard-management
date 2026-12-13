@@ -196,6 +196,9 @@ type CarrierFeed interface {
 type Closures interface {
 	// Closed reports whether the door is under a not-lifted closure at the instant.
 	Closed(ctx context.Context, doorCode string, at time.Time) (bool, error)
+	// EffectiveDoors returns, ordered by code, up to limit codes greater than
+	// after of the doors under a not-lifted closure at the instant (ADR 0022).
+	EffectiveDoors(ctx context.Context, at time.Time, after string, limit int) ([]string, error)
 }
 
 // ClosureFeed is the write side of the DoorClosureView.

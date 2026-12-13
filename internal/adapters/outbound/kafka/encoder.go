@@ -44,6 +44,7 @@ var published = map[string]map[string]bool{
 		"TrailerDocked": true, "TrailerUndocked": true, "SealExceptionRaised": true, "TrailerDwellExceeded": true,
 		"TrailerParked": false, "DoorWorkStarted": false, "DoorWorkCompleted": true, "TrailerDeparted": true,
 		"TrailerHeld": false, "TrailerHoldReleased": false, "TrailerSecured": true, "TrailerSecuringReleased": true,
+		"TrailerDisplacementUnresolved": true,
 	},
 	outbox.AggregMove: {
 		"YardMoveRequested": false, "YardMoveClaimed": false, "YardMoveLeaseExpired": false,
