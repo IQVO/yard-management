@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/application/views"
@@ -31,33 +32,27 @@ const closureSweepPage = 100
 // number of trailers that got a move or a flag; a second pass counts none.
 func (y *Yard) SweepDoorClosures(ctx context.Context) (views.Sweep, error) {
 	now := y.now()
-	doors, err := y.sweepClosedDoors(ctx)
-	if err != nil {
-		return views.Sweep{SweptAt: now, Count: doors}, err
-	}
-	flagged, err := y.sweepFlagged(ctx)
-	return views.Sweep{SweptAt: now, Count: doors + flagged}, err
+	doors, doorsErr := y.sweepClosedDoors(ctx)
+	flagged, flaggedErr := y.sweepFlagged(ctx)
+	return views.Sweep{SweptAt: now, Count: doors + flagged}, errors.Join(doorsErr, flaggedErr)
 }
 
 func (y *Yard) sweepClosedDoors(ctx context.Context) (int, error) {
 	now := y.now()
 	count, after := 0, ""
+	var failed []error
 	for {
 		doors, err := y.d.Closures.EffectiveDoors(ctx, now, after, closureSweepPage)
 		if err != nil {
 			return count, err
 		}
 		for _, door := range doors {
-			changed, err := y.sweepPlace(ctx, shared.Location{Kind: shared.Door, Code: door}, trailer.DoorClosed)
-			if err != nil {
-				return count, fmt.Errorf("door %s: %w", door, err)
-			}
-			if changed {
-				count++
-			}
+			loc := shared.Location{Kind: shared.Door, Code: door}
+			changed, err := y.sweepPlace(ctx, loc, trailer.DoorClosed)
+			count, failed = tally(ctx, loc, changed, err, count, failed)
 		}
 		if len(doors) < closureSweepPage {
-			return count, nil
+			return count, errors.Join(failed...)
 		}
 		after = doors[len(doors)-1]
 	}
@@ -65,6 +60,7 @@ func (y *Yard) sweepClosedDoors(ctx context.Context) (int, error) {
 
 func (y *Yard) sweepFlagged(ctx context.Context) (int, error) {
 	count, after := 0, ""
+	var failed []error
 	for {
 		page, err := y.d.Trailers.ListDisplaced(ctx, after, closureSweepPage)
 		if err != nil {
@@ -72,22 +68,14 @@ func (y *Yard) sweepFlagged(ctx context.Context) (int, error) {
 		}
 		for _, tr := range page {
 			reason, unusable, err := y.unusable(ctx, tr.Location())
-			if err != nil {
-				return count, err
+			changed := false
+			if err == nil && unusable {
+				changed, err = y.sweepPlace(ctx, tr.Location(), reason)
 			}
-			if !unusable {
-				continue
-			}
-			changed, err := y.sweepPlace(ctx, tr.Location(), reason)
-			if err != nil {
-				return count, fmt.Errorf("trailer %s: %w", tr.ID(), err)
-			}
-			if changed {
-				count++
-			}
+			count, failed = tally(ctx, tr.Location(), changed, err, count, failed)
 		}
 		if len(page) < closureSweepPage {
-			return count, nil
+			return count, errors.Join(failed...)
 		}
 		after = page[len(page)-1].ID()
 	}
@@ -126,5 +114,21 @@ func (y *Yard) sweepPlace(ctx context.Context, loc shared.Location, reason trail
 // isSweepSkip reports the refusals that only mean "this row changed while the
 // pass ran": the next pass takes it.
 func isSweepSkip(err error) bool {
-	return errors.Is(err, ports.ErrConcurrentModification) || errors.Is(err, yardmove.ErrTrailerHasOpenMove) || errors.Is(err, trailer.ErrLocationOccupied)
+	return errors.Is(err, ports.ErrConcurrentModification) || errors.Is(err, yardmove.ErrTrailerHasOpenMove) || errors.Is(err, trailer.ErrLocationOccupied) ||
+		errors.Is(err, ports.ErrTransactionConflict)
+}
+
+// tally counts a place the sweep changed; a place that failed is logged at
+// INFO with its code and kept for the joined error, and the pass goes on, so
+// one bad row never starves the places after it.
+func tally(ctx context.Context, loc shared.Location, changed bool, err error, count int, failed []error) (int, []error) {
+	if err != nil {
+		slog.InfoContext(ctx, "door-closure sweep could not handle a place; the next pass retries it",
+			"location_kind", string(loc.Kind), "location_code", loc.Code, "error", err.Error())
+		return count, append(failed, fmt.Errorf("%s %s: %w", loc.Kind, loc.Code, err))
+	}
+	if changed {
+		count++
+	}
+	return count, failed
 }

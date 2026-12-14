@@ -30,6 +30,11 @@ var ErrNotFound = errors.New("ports: not found")
 // version - 1. The HTTP adapter maps it to 409.
 var ErrConcurrentModification = errors.New("ports: concurrent modification")
 
+// ErrTransactionConflict: the database aborted the unit of work for a deadlock
+// or a serialization failure (SQLSTATE 40P01, 40001). Nothing is wrong with the
+// data; the same work succeeds when run again.
+var ErrTransactionConflict = errors.New("ports: transaction conflict")
+
 // VisitRepo persists YardVisit aggregates. Inside a UnitOfWork it joins the
 // transaction carried in ctx. Save maps the unique index of one open visit
 // per plate and site to yardvisit.ErrVisitAlreadyOpen.
