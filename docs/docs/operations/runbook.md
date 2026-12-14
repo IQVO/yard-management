@@ -277,7 +277,8 @@ cannot help (no compatible spot on site), the
 supervisor sends the trailer elsewhere with `POST /moves` (`{"trailerId": ..., "to": {"kind": "SPOT", "code": ...}}`),
 or cancels an unwanted relocation with `POST /moves/{moveId}/cancellations`. A trailer row that cannot be read at
 all is logged at INFO with its `location_code` (consumer: `displaced trailer not relocated now`; sweep: `door-closure
-sweep could not handle a place`, also in the joined error) and is not flagged.
+sweep could not handle a place`, also in the joined error) and is not flagged. A race on the relocation (another
+writer's open move or reservation) redelivers the closure or retirement event; the retry commits it.
 
 ```text
 curl -X POST http://<api-host>/door-closure-sweeps

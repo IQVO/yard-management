@@ -117,15 +117,15 @@ func (y *Yard) relocateAtClosedDoor(ctx context.Context, c views.Closure) error 
 
 // nonFatal keeps a refused relocation from blocking the consumed fact: a
 // closure or a retirement is recorded in the local copy even when the trailer
-// standing there cannot be handled now (a row the domain refuses, a move or a
-// place taken meanwhile). The refusal is logged at INFO. A trailer the domain refused to move
-// is already flagged (relocateDisplaced), so the sweep takes it again; what
-// reaches here is a row that could not be read, or a race. An infrastructure
-// error (or a transient conflict) is returned, so the event is redelivered.
+// row standing there is one the domain refuses to read (logged at INFO). A
+// trailer the domain refused to move is already flagged (relocateDisplaced),
+// so the sweep takes it again. A race on a row (an open move, a reserved or an
+// occupied place) is returned like an infrastructure error or a transient
+// conflict: in Postgres it aborted the transaction, so the event is
+// redelivered and the retry sees the winner and commits the copy.
 func nonFatal(ctx context.Context, code string, err error) error {
 	refused := errors.Is(err, shared.ErrValidation) || errors.Is(err, shared.ErrIllegalTransition) ||
-		errors.Is(err, shared.ErrUnknownLocation) || errors.Is(err, yardmove.ErrTrailerHasOpenMove) ||
-		errors.Is(err, trailer.ErrLocationOccupied) || errors.Is(err, yardmove.ErrDestinationReserved)
+		errors.Is(err, shared.ErrUnknownLocation)
 	if err == nil || !refused {
 		return err
 	}

@@ -66,9 +66,11 @@ the published count from 23 to 24.
   closure or slot-decommission consumer and in the sweep alike, flags the trailer with
   `TrailerDisplacementUnresolved` for that stay (reason `DOOR_CLOSED` or `SLOT_RETIRED` by place, the refusal in
   `detail`), so the revisit pass of the sweep takes it again and nobody is left untold. The consumed fact is never
-  blocked: the local copy is updated. A trailer row that cannot even be read, or a race on a row (an open move, a
-  reserved or occupied place), is logged at INFO and is not a flag: the move is already under way or the next pass
-  retries. Infrastructure errors and transaction conflicts redeliver the event. The supervisor's `POST /moves` stays
+  blocked by a refusal: the local copy is updated. A trailer row that cannot even be read is logged at INFO and is not
+  a flag. A race on a row (an open move, a reserved or occupied place) redelivers the event: in Postgres it aborted
+  the consumer's transaction, so the consumer returns it like a transient error, and the retry sees the winner and
+  commits the copy (the sweep skips the race instead; its next pass retries). Infrastructure errors and transaction
+  conflicts redeliver the event too. The supervisor's `POST /moves` stays
   the escape hatch for any flag the sweep cannot clear.
 - The sweep continues past a place that fails (logged at INFO with the location code, reported in a joined error)
   and treats deadlocks and serialization failures (`ports.ErrTransactionConflict`, SQLSTATE 40P01/40001) as a skip.
