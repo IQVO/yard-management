@@ -79,3 +79,7 @@ type TrailerDisplacementUnresolved struct {
 	FlaggedAt     string              `json:"flagged_at"`
 	Version       int64               `json:"version"`
 }
+
+// clearDisplacement forgets the last flag: the trailer left the place it was
+// flagged at, so a later stay there (or anywhere) is judged afresh.
+func (t *Trailer) clearDisplacement() { t.displacedAt, t.displacedFrom = time.Time{}, "" }

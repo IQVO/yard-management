@@ -71,3 +71,23 @@ func TestWorkInProgressIsOnlyDoorWorkUnderWay(t *testing.T) {
 		t.Fatal("a parked trailer has no door work")
 	}
 }
+
+func TestTheDisplacementMarkerIsClearedWhenTheTrailerLeaves(t *testing.T) {
+	tr := docked(t)
+	if ok, err := tr.FlagDisplacement(trailer.DoorClosed, "no free compatible spot", at(5)); err != nil || !ok {
+		t.Fatalf("first flag: %v %v", ok, err)
+	}
+	tr.PullEvents()
+	must(t, tr.StartMoving(at(6)))
+	if when, from := tr.DisplacementFlaggedAt(); !when.IsZero() || from != "" {
+		t.Fatalf("leaving the place clears the marker: %v %q", when, from)
+	}
+	must(t, tr.ArriveAt(placeAt(spot2), at(7)))
+	must(t, tr.StartMoving(at(8)))
+	must(t, tr.ArriveAt(placeAt(door1), at(9)))
+	tr.PullEvents()
+	ok, err := tr.FlagDisplacement(trailer.DoorClosed, "no free compatible spot", at(20))
+	if err != nil || !ok {
+		t.Fatalf("a new stay at the same door is flagged again: ok=%v err=%v", ok, err)
+	}
+}
