@@ -112,6 +112,30 @@ func ReadN(t *testing.T, topic string, n int, timeout time.Duration) []Message {
 	return out
 }
 
+// BootstrapGroupCoordinator joins a throwaway group on a throwaway topic and
+// commits one offset, so the broker's group coordinator (the internal offsets
+// topic) is fully up. On a fresh cluster the FIRST group join fails for
+// several seconds with "Group Coordinator Not Available"; a test that starts a
+// consumer before its topic exists calls this first, so the consumer's join
+// succeeds immediately while its topic is still missing instead of being
+// masked by the bootstrap delay.
+func BootstrapGroupCoordinator(t *testing.T) {
+	t.Helper()
+	topic := Topic(t, "bootstrap")
+	Produce(t, topic, Message{Key: "boot", Value: []byte("bootstrap")})
+	r := kafkago.NewReader(kafkago.ReaderConfig{Brokers: Brokers(t), Topic: topic, GroupID: topic + "-group", StartOffset: kafkago.FirstOffset})
+	defer func() { _ = r.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	m, err := r.FetchMessage(ctx)
+	if err != nil {
+		t.Fatalf("bootstrap reader: %v", err)
+	}
+	if err := r.CommitMessages(ctx, m); err != nil {
+		t.Fatalf("bootstrap commit: %v", err)
+	}
+}
+
 // Shutdown terminates the shared broker; call it from TestMain.
 func Shutdown() {
 	if container != nil {
