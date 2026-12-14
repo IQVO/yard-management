@@ -59,3 +59,22 @@ Feature: A trailer at a door that closes or a slot that retires is relocated, or
     Then trailer "TR-1" has no open move
     And trailer "TR-1" is DOCKED at DOOR "WH1-D02"
     And the event "TrailerDisplacementUnresolved" was published 1 time
+
+  Scenario: A closure scheduled twice requests one relocation
+    Given trailer "TR-1" is docked at door "WH1-D02"
+    When the door "WH1-D02" is closed for the next 2 hours
+    And the door "WH1-D02" is closed for the next 2 hours
+    And the door closure sweep runs
+    Then the response field "count" is 0
+    And the latest move of trailer "TR-1" has reason FROM_DOOR and performer HOSTLER
+    And the event "YardMoveRequested" was published 3 times
+
+  Scenario: A closure lifted before its start is not swept
+    Given trailer "TR-1" is docked at door "WH1-D02"
+    And the door "WH1-D02" is closed from 30 minutes from now for 2 hours
+    When the closure of door "WH1-D02" is lifted
+    And the clock advances 30 minutes
+    And the door closure sweep runs
+    Then the response field "count" is 0
+    And trailer "TR-1" has no open move
+    And no "TrailerDisplacementUnresolved" event was published
