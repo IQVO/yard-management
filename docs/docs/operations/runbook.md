@@ -270,9 +270,14 @@ curl -X POST http://<api-host>/dwell-sweeps -H 'Content-Type: application/json' 
 external scheduler. One pass relocates the trailer at every door whose closure has started, and tries again every
 trailer flagged by `TrailerDisplacementUnresolved` whose door is still closed or whose spot or door is still retired
 (once a spot frees, the door work ends or the securing is released, it gets its move; it is never flagged twice for
-the same stay). A flag is the supervisor's work item: when the sweep cannot help (no compatible spot on site), the
+the same stay). A trailer is flagged when no compatible spot is free, when its door work is in progress or it is still
+secured, and when the domain refuses its relocation request (the refusal is in the event's `detail`); every flag is
+taken again by the next pass. A flag is the supervisor's work item and `POST /moves` the escape hatch: when the sweep
+cannot help (no compatible spot on site), the
 supervisor sends the trailer elsewhere with `POST /moves` (`{"trailerId": ..., "to": {"kind": "SPOT", "code": ...}}`),
-or cancels an unwanted relocation with `POST /moves/{moveId}/cancellations`.
+or cancels an unwanted relocation with `POST /moves/{moveId}/cancellations`. A trailer row that cannot be read at
+all is logged at INFO with its `location_code` (consumer: `displaced trailer not relocated now`; sweep: `door-closure
+sweep could not handle a place`, also in the joined error) and is not flagged.
 
 ```text
 curl -X POST http://<api-host>/door-closure-sweeps

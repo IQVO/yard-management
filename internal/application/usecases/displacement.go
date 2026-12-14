@@ -40,25 +40,44 @@ func (y *Yard) relocateDisplaced(ctx context.Context, loc shared.Location, reaso
 			return y.flagDisplaced(ctx, tr, reason, err.Error())
 		}
 	}
-	pol, err := y.policyOf(ctx, tr.SiteID())
-	if err != nil {
+	switch err := y.requestRelocation(ctx, tr); {
+	case err == nil:
+		return true, nil
+	case flaggable(err):
+		return y.flagDisplaced(ctx, tr, reason, err.Error())
+	default:
 		return false, err
 	}
+}
+
+// requestRelocation requests the hostler move of tr to the first free spot its
+// placement rules allow.
+func (y *Yard) requestRelocation(ctx context.Context, tr *trailer.Trailer) error {
+	pol, err := y.policyOf(ctx, tr.SiteID())
+	if err != nil {
+		return err
+	}
 	spot, err := y.firstFreeSpot(ctx, tr, nil, pol.ParkingZoneIDs())
-	switch {
-	case errors.Is(err, ErrNoFreeSpot), errors.Is(err, trailer.ErrPlacementRuleViolated):
-		return y.flagDisplaced(ctx, tr, reason, err.Error())
-	case err != nil:
-		return false, err
+	if err != nil {
+		return err
 	}
 	mvReason := yardmove.Relocate
 	if tr.State() == trailer.Docked {
 		mvReason = yardmove.FromDoor
 	}
-	if _, err := y.newMove(ctx, tr, spot, mvReason, yardmove.Priority{Band: yardmove.DefaultBand}); err != nil {
-		return false, err
-	}
-	return true, nil
+	_, err = y.newMove(ctx, tr, spot, mvReason, yardmove.Priority{Band: yardmove.DefaultBand})
+	return err
+}
+
+// flaggable reports the outcomes of a relocation request that leave the
+// trailer where it is and must be told: no free compatible spot, and every
+// refusal the domain makes before anything is written (a value, a transition or
+// a place it rejects). The flag makes the revisit pass of the sweep take the
+// trailer again. Races on a row (an open move, a reserved or occupied place)
+// are not flags: the move is already under way, or the next pass retries.
+func flaggable(err error) bool {
+	return errors.Is(err, ErrNoFreeSpot) || errors.Is(err, trailer.ErrPlacementRuleViolated) ||
+		errors.Is(err, shared.ErrValidation) || errors.Is(err, shared.ErrIllegalTransition) || errors.Is(err, shared.ErrUnknownLocation)
 }
 
 func (y *Yard) flagDisplaced(ctx context.Context, tr *trailer.Trailer, reason trailer.DisplacementReason, detail string) (bool, error) {
@@ -99,9 +118,10 @@ func (y *Yard) relocateAtClosedDoor(ctx context.Context, c views.Closure) error 
 // nonFatal keeps a refused relocation from blocking the consumed fact: a
 // closure or a retirement is recorded in the local copy even when the trailer
 // standing there cannot be handled now (a row the domain refuses, a move or a
-// place taken meanwhile). The refusal is logged at INFO; a closed door is tried
-// again by every sweep pass, a retired slot is left to the supervisor. An infrastructure error (or a transient conflict) is returned,
-// so the event is redelivered.
+// place taken meanwhile). The refusal is logged at INFO. A trailer the domain refused to move
+// is already flagged (relocateDisplaced), so the sweep takes it again; what
+// reaches here is a row that could not be read, or a race. An infrastructure
+// error (or a transient conflict) is returned, so the event is redelivered.
 func nonFatal(ctx context.Context, code string, err error) error {
 	refused := errors.Is(err, shared.ErrValidation) || errors.Is(err, shared.ErrIllegalTransition) ||
 		errors.Is(err, shared.ErrUnknownLocation) || errors.Is(err, yardmove.ErrTrailerHasOpenMove) ||
