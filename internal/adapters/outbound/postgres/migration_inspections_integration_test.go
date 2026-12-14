@@ -35,9 +35,9 @@ func TestMigration0006KeepsExistingRowsAndGoesDown(t *testing.T) {
 		VALUES ('WH1', false, 300, 'FLAG', true, 2)`); err != nil {
 		t.Fatal(err)
 	}
-	// The repositories read the latest schema (0007 added the suspended-carrier lever).
-	if err := m.Migrate(7); err != nil {
-		t.Fatalf("migrate to 7: %v", err)
+	// The repositories read the latest schema (0007 added the suspended-carrier lever, 0008 the displacement marker).
+	if err := m.Migrate(8); err != nil {
+		t.Fatalf("migrate to 8: %v", err)
 	}
 
 	p, err := postgres.NewPolicies(pool).Find(context.Background(), "WH1")

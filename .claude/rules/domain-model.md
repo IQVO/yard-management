@@ -46,10 +46,10 @@ without `Err`.
 
 ## Domain events
 
-Thirteen integration events on `warehouse.yard-management.events` (VisitCheckedIn, VisitRejected, TrailerDocked,
+Fourteen integration events on `warehouse.yard-management.events` (VisitCheckedIn, VisitRejected, TrailerDocked,
 TrailerUndocked, DoorWorkCompleted, TrailerDeparted, SealExceptionRaised, TrailerDwellExceeded,
-YardCheckClosed, TrailerSecured, TrailerSecuringReleased, InspectionCompleted, InspectionFailed), mirrored on `.analytics`; ten more are analytics-only. Catalogue:
-`docs/adr/0004-cloudevents-envelope-and-type-catalogue.md`, refined by ADR 0010, ADR 0013 and ADR 0015.
+YardCheckClosed, TrailerSecured, TrailerSecuringReleased, InspectionCompleted, InspectionFailed, TrailerDisplacementUnresolved), mirrored on `.analytics`; ten more are analytics-only. Catalogue:
+`docs/adr/0004-cloudevents-envelope-and-type-catalogue.md`, refined by ADR 0010, ADR 0013, ADR 0015 and ADR 0022.
 
 ## Key use cases (`internal/application/usecases`, type `Yard`)
 

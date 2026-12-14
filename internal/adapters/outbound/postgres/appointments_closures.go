@@ -203,6 +203,28 @@ func (c *Closures) Closed(ctx context.Context, doorCode string, at time.Time) (b
 	return closed, nil
 }
 
+// EffectiveDoors implements ports.Closures: the doors under a not-lifted
+// closure at the instant, by code after the cursor, one page.
+func (c *Closures) EffectiveDoors(ctx context.Context, at time.Time, after string, limit int) ([]string, error) {
+	rows, err := queryFor(ctx, c.pool).Query(ctx, `
+		SELECT DISTINCT door_code FROM door_closures
+		WHERE NOT lifted AND closed_from <= $1 AND $1 < closed_to AND door_code > $2
+		ORDER BY door_code LIMIT $3`, at.UTC(), after, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list closed doors: %w", err)
+	}
+	defer rows.Close()
+	out := []string{}
+	for rows.Next() {
+		var code string
+		if err := rows.Scan(&code); err != nil {
+			return nil, err
+		}
+		out = append(out, code)
+	}
+	return out, rows.Err()
+}
+
 // Schedule implements ports.ClosureFeed: the closure is (re)recorded and keeps
 // a lifted marker it already had.
 func (c *Closures) Schedule(ctx context.Context, v views.Closure) error {

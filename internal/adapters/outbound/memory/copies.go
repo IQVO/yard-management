@@ -240,6 +240,24 @@ func (c *Closures) Closed(_ context.Context, doorCode string, at time.Time) (boo
 	return false, nil
 }
 
+// EffectiveDoors implements ports.Closures.
+func (c *Closures) EffectiveDoors(_ context.Context, at time.Time, after string, limit int) ([]string, error) {
+	c.s.mu.Lock()
+	defer c.s.mu.Unlock()
+	out := []string{}
+	for _, v := range c.s.st.closures {
+		if v.DoorCode > after && !v.Lifted && !at.Before(v.From) && at.Before(v.To) {
+			out = append(out, v.DoorCode)
+		}
+	}
+	slices.Sort(out)
+	out = slices.Compact(out)
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
+}
+
 // Schedule implements ports.ClosureFeed.
 func (c *Closures) Schedule(_ context.Context, v views.Closure) error {
 	c.s.mu.Lock()

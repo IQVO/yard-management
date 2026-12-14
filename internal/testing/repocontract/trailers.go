@@ -35,6 +35,7 @@ func TrailerRepo(t *testing.T, newStore NewStore) {
 		"the version guard refuses stale writers":                                trailerVersionGuard,
 		"finders and lists":    trailerFinders,
 		"list pages by keyset": trailerPages,
+		"displaced trailers are listed by id, paged, until they leave": trailerDisplaced,
 	})
 }
 

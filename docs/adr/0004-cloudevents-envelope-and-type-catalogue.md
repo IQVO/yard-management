@@ -26,7 +26,7 @@ Every Kafka message in the fleet is a CloudEvents 1.0 event in structured mode (
 
 ### Streams
 
-Thirteen types are integration events on `warehouse.yard-management.events` (the original seven plus DoorWorkCompleted and TrailerDeparted, ADR 0010, TrailerSecured and TrailerSecuringReleased, ADR 0013, and InspectionCompleted and InspectionFailed, ADR 0015) and are mirrored on
+Fourteen types are integration events on `warehouse.yard-management.events` (the original seven plus DoorWorkCompleted and TrailerDeparted, ADR 0010, TrailerSecured and TrailerSecuringReleased, ADR 0013, InspectionCompleted and InspectionFailed, ADR 0015, and TrailerDisplacementUnresolved, ADR 0022) and are mirrored on
 `warehouse.yard-management.analytics` (same `id`, same `type`, byte-identical `data`, analytics `dataschema`). The other
 ten are analytics-only: they go ONLY to `warehouse.yard-management.analytics`. A row the encoder cannot encode is written
 verbatim to `warehouse.yard-management.events.dlq`. Both topics have 8 partitions.
@@ -50,6 +50,7 @@ verbatim to `warehouse.yard-management.events.dlq`. Both topics have 8 partition
 | `com.warehouse.wms.yard-management.trailer.TrailerSecuringReleased` | events + analytics | the securing is released (no consumer yet, ADR 0013) | `trailer_id` |
 | `com.warehouse.wms.yard-management.trailer.SealExceptionRaised` | events + analytics | gate seal differs from the expected one (exception-management) | `trailer_id` (visit id when no trailer) |
 | `com.warehouse.wms.yard-management.trailer.TrailerDwellExceeded` | events + analytics | dwell crossed the kind's threshold (exception-management) | `trailer_id` |
+| `com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved` | events + analytics | a closed door or a retired slot still holds a trailer the yard could not relocate (no consumer yet, ADR 0022) | `trailer_id` |
 | `com.warehouse.wms.yard-management.trailer.TrailerHeld` | analytics | a hold is placed | `trailer_id` |
 | `com.warehouse.wms.yard-management.trailer.TrailerHoldReleased` | analytics | a hold is released | `trailer_id` |
 | `com.warehouse.wms.yard-management.inspection.InspectionCompleted` | events + analytics | a compliance inspection ends, PASSED or FAILED (no consumer yet: the audit record, ADR 0015) | `inspection_id` |

@@ -20,10 +20,10 @@
 # (e.g. CheckInVisit). Each event.publish interaction lists EVERY entry point that can
 # raise that event, including the policies that run inside a use case (CallToDoor and
 # ClearDoorAfterWork request hostler moves, NoShowFreesHolding cancels them,
-# AutoCompleteUnload completes door work). All 23 event types are raised by code, so
+# AutoCompleteUnload completes door work). All 24 event types are raised by code, so
 # there is no declaredNotRaised entry. Events leave through the transactional outbox
 # (relay in cmd/relay), the integration types on warehouse.yard-management.events and
-# all 23 types again on warehouse.yard-management.analytics.
+# all 24 types again on warehouse.yard-management.analytics.
 apiVersion: warehouse/interactions/v1
 application: ../application.yaml
 
@@ -378,6 +378,44 @@ interactions:
       purpose: "A trailer on site reached the dwell threshold of its kind (raised once per trailer by the DwellSweep). Analytics copy, same id and payload."
       criticality: best-effort
       onFailure: outbox-retry
+  # --- TrailerDisplacementUnresolved (ADR 0022)
+  - id: yard-publish-trailer-displacement-unresolved
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementEvents
+      effect: write
+      event: { channel: warehouse.yard-management.events, type: com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved }
+    business:
+      capability: yard.yard-moves
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockcalendar.DoorClosureScheduled, actor: system }
+        - { kind: event, ref: com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned, actor: system }
+        - { kind: api, via: rest, ref: sweepDoorClosures, actor: "system" }
+      purpose: "A closed door or a retired slot still holds a trailer the yard could not relocate (door work in progress, still secured, no free compatible spot); raised once per place by DisplacedTrailerRelocation. No consumer yet."
+      criticality: best-effort
+      onFailure: outbox-retry
+  # --- TrailerDisplacementUnresolved (analytics)
+  - id: yard-publish-trailer-displacement-unresolved-analytics
+    technology: event.publish
+    operation:
+      asset: yard-management/asyncapi
+      id: publishYardManagementAnalytics
+      effect: write
+      event: { channel: warehouse.yard-management.analytics, type: com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved }
+    business:
+      capability: yard.yard-moves
+      process: trailer-movement
+      useCase: Yard
+      triggers:
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockcalendar.DoorClosureScheduled, actor: system }
+        - { kind: event, ref: com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned, actor: system }
+        - { kind: api, via: rest, ref: sweepDoorClosures, actor: "system" }
+      purpose: "A closed door or a retired slot still holds a trailer the yard could not relocate. Analytics copy, same id and payload."
+      criticality: best-effort
+      onFailure: outbox-retry
   # --- TrailerHeld (analytics)
   - id: yard-publish-trailer-held-analytics
     technology: event.publish
@@ -502,7 +540,10 @@ interactions:
         - { kind: api, via: rest, ref: claimNextMove, actor: "human:hostler" }
         - { kind: api, via: rest, ref: checkOutVisit, actor: "human:gate-clerk" }
         - { kind: event, ref: com.warehouse.wms.inbound-receiving.receipt.ReceiptClosed, actor: system }
-      purpose: "A move was requested for a trailer and its destination reserved: a supervisor request, the visiting-driver move at the gate, or a policy move (CallToDoor, ClearDoorAfterWork); analytics-only fact."
+        - { kind: event, ref: com.warehouse.wms.dock-scheduling.dockcalendar.DoorClosureScheduled, actor: system }
+        - { kind: event, ref: com.warehouse.wms.facility-layout.locationslot.LocationSlotDecommissioned, actor: system }
+        - { kind: api, via: rest, ref: sweepDoorClosures, actor: "system" }
+      purpose: "A move was requested for a trailer and its destination reserved: a supervisor request, the visiting-driver move at the gate, or a policy move (CallToDoor, ClearDoorAfterWork, DisplacedTrailerRelocation); analytics-only fact."
       criticality: best-effort
       onFailure: outbox-retry
   # --- YardMoveClaimed (analytics)

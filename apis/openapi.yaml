@@ -1794,6 +1794,36 @@ paths:
           $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
+  /door-closure-sweeps:
+    post:
+      operationId: sweepDoorClosures
+      summary: Run the door-closure sweep (DisplacedTrailerRelocation)
+      description: For every door under a closure that is effective now, the trailer docked there gets a hostler move to the first free
+        compatible spot (FROM_DOOR) or, when none can be requested (door work in progress, still secured, no free spot), raises
+        TrailerDisplacementUnresolved once (ADR 0022). It takes the closures whose start was still ahead when they were scheduled.
+        Naturally idempotent (a trailer with an open move or already flagged at that door is left alone); a door that another request
+        changed meanwhile is skipped (the next sweep sees it), so the sweep never answers 409 `concurrent-modification`. `count` is the
+        number of trailers that got a move or a flag.
+      tags:
+      - Sweeps
+      parameters:
+      - $ref: '#/components/parameters/OptionalIdempotencyKey'
+      responses:
+        '200':
+          description: The sweep result.
+          headers:
+            Idempotency-Replayed:
+              $ref: '#/components/headers/IdempotencyReplayed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Sweep'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /reports/yard-dwell:
     get:
       operationId: getYardDwellReport
