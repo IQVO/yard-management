@@ -47,9 +47,15 @@ func (y *Yard) ApplySlot(ctx context.Context, eventID, code, zoneID, role, dockF
 	})
 }
 
-// DecommissionSlot folds LocationSlotDecommissioned.
+// DecommissionSlot folds LocationSlotDecommissioned, then runs
+// DisplacedTrailerRelocation for a trailer still at the slot (ADR 0022).
 func (y *Yard) DecommissionSlot(ctx context.Context, eventID, code string) error {
-	return y.consume(ctx, eventID, func(ctx context.Context) error { return y.d.LocationFeed.Decommission(ctx, code) })
+	return y.consume(ctx, eventID, func(ctx context.Context) error {
+		if err := y.d.LocationFeed.Decommission(ctx, code); err != nil {
+			return err
+		}
+		return y.relocateAtSlot(ctx, code)
+	})
 }
 
 // AppointmentFact is a dock-scheduling appointment event, decoded. Status is
@@ -105,9 +111,16 @@ func (y *Yard) freeHolding(ctx context.Context, appointmentID string) error {
 	return nil
 }
 
-// ScheduleClosure folds DoorClosureScheduled.
+// ScheduleClosure folds DoorClosureScheduled, then runs
+// DisplacedTrailerRelocation for the trailer at the door when the closure is
+// already effective; a later start is taken by SweepDoorClosures (ADR 0022).
 func (y *Yard) ScheduleClosure(ctx context.Context, eventID string, c views.Closure) error {
-	return y.consume(ctx, eventID, func(ctx context.Context) error { return y.d.ClosureFeed.Schedule(ctx, c) })
+	return y.consume(ctx, eventID, func(ctx context.Context) error {
+		if err := y.d.ClosureFeed.Schedule(ctx, c); err != nil {
+			return err
+		}
+		return y.relocateAtClosedDoor(ctx, c)
+	})
 }
 
 // LiftClosure folds DoorClosureLifted.

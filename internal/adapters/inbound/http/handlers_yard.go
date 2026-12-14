@@ -75,6 +75,12 @@ func (s *Server) handleDwellSweep(w http.ResponseWriter, r *http.Request) {
 	respond(w, r, http.StatusOK, sw, err)
 }
 
+// handleDoorClosureSweep backs POST /door-closure-sweeps (ADR 0022).
+func (s *Server) handleDoorClosureSweep(w http.ResponseWriter, r *http.Request) {
+	sw, err := s.Yard.SweepDoorClosures(r.Context())
+	respond(w, r, http.StatusOK, sw, err)
+}
+
 // handleLeaseSweep backs POST /move-lease-sweeps.
 func (s *Server) handleLeaseSweep(w http.ResponseWriter, r *http.Request) {
 	sw, err := s.Yard.SweepMoveLeases(r.Context())

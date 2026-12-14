@@ -122,7 +122,7 @@ func variantsOf(event string) []string {
 // the decision is "nothing" with a reason.
 func TestEveryPublishedEventHasADecision(t *testing.T) {
 	declared := domainEventNames(t)
-	if len(declared) != 23 {
+	if len(declared) != 24 {
 		t.Fatalf("the domain declares %d event types %v; the detector or the catalogue changed, update this count deliberately", len(declared), declared)
 	}
 	decided := append([]string(nil), standards.Events()...)
@@ -239,6 +239,7 @@ func TestTheMapping(t *testing.T) {
 		{"TrailerDeparted", "", standards.Semantics{X12Status: "OA", CBVBizStep: departing}},
 		{"SealExceptionRaised", "", none},
 		{"TrailerDwellExceeded", "", none},
+		{"TrailerDisplacementUnresolved", "", none},
 		{"TrailerHeld", "DAMAGED", standards.Semantics{CBVDisposition: disp + "damaged"}},
 		{"TrailerHeld", "SEAL_BROKEN", standards.Semantics{CBVDisposition: disp + "container_open"}},
 		{"TrailerHeld", "NOT_FOUND", none},
@@ -295,8 +296,8 @@ func TestDecisionsAndEventsAreCopiesInTableOrder(t *testing.T) {
 		t.Fatal("Decisions exposes the table itself: a caller could rewrite the mapping")
 	}
 	got := standards.Events()
-	if len(got) != 23 || got[0] != "VisitCheckedIn" || got[11] != "TrailerHeld" || got[len(got)-1] != "YardCheckClosed" {
-		t.Fatalf("Events() = %v, want 23 names, each once, in table order", got)
+	if len(got) != 24 || got[0] != "VisitCheckedIn" || got[11] != "TrailerHeld" || got[len(got)-1] != "YardCheckClosed" {
+		t.Fatalf("Events() = %v, want 24 names, each once, in table order", got)
 	}
 }
 

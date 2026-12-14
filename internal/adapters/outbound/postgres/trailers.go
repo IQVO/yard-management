@@ -23,7 +23,8 @@ func NewTrailers(pool *pgxpool.Pool) *Trailers { return &Trailers{pool: pool} }
 const trailerColumns = `trailer_id, site_id, scac, unit_number, kind, load_state, asn_numbers, outbound_ref, purpose,
 	seal_number, seal_state, hold, state, location_kind, location_code, door_work, origin_kind, origin_code, origin_work,
 	visit_id, appointment_id, arrived_at, departed_at, dwell_alerted_at, version, seal_class, unit_number_scheme,
-	secured_at, secured_by, secured_by_ref, hazmat_class, un_number, requires_temperature_control`
+	secured_at, secured_by, secured_by_ref, hazmat_class, un_number, requires_temperature_control,
+	displaced_at, displaced_from`
 
 // Names of the unique indexes the trailer table keeps (migration 0001).
 const (
@@ -46,11 +47,12 @@ func (r *Trailers) Save(ctx context.Context, t *trailer.Trailer) error {
 		s.ArrivedAt.UTC(), nullTime(s.DepartedAt), nullTime(s.DwellAlertedAt), s.Version,
 		string(s.SealClass), string(s.UnitScheme), nullTime(s.SecuredAt), string(s.SecuredBy), s.SecurerRef,
 		string(s.Classification.HazmatClass), string(s.Classification.UNNumber), s.Classification.RequiresTemperatureControl,
+		nullTime(s.DisplacedAt), s.DisplacedFrom,
 	}
 	byConstraint := map[string]error{indexTrailerLocation: trailer.ErrLocationOccupied, indexTrailerUnit: trailer.ErrTrailerAlreadyOnSite}
 	if s.Version == 1 {
 		_, err := q.Exec(ctx, `INSERT INTO trailers (`+trailerColumns+`)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33)`, args...)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34, $35)`, args...)
 		return saveError("trailer", err, byConstraint)
 	}
 	tag, err := q.Exec(ctx, `
@@ -60,8 +62,9 @@ func (r *Trailers) Save(ctx context.Context, t *trailer.Trailer) error {
 			origin_work = $19, visit_id = $20, appointment_id = $21, arrived_at = $22, departed_at = $23,
 			dwell_alerted_at = $24, version = $25, seal_class = $26, unit_number_scheme = $27,
 			secured_at = $28, secured_by = $29, secured_by_ref = $30,
-			hazmat_class = $31, un_number = $32, requires_temperature_control = $33, updated_at = now()
-		WHERE trailer_id = $1 AND version = $34`, append(args, s.Version-1)...)
+			hazmat_class = $31, un_number = $32, requires_temperature_control = $33,
+			displaced_at = $34, displaced_from = $35, updated_at = now()
+		WHERE trailer_id = $1 AND version = $36`, append(args, s.Version-1)...)
 	if err != nil {
 		return saveError("trailer", err, byConstraint)
 	}
@@ -107,6 +110,13 @@ func (r *Trailers) ListOnSite(ctx context.Context, siteID string) ([]*trailer.Tr
 		w.add("site_id = ?", siteID)
 	}
 	return r.list(ctx, `SELECT `+trailerColumns+` FROM trailers`+w.clause()+` ORDER BY arrived_at, trailer_id`, w.args)
+}
+
+// ListDisplaced implements ports.TrailerRepo: the flagged trailers by id,
+// through the partial index of migration 0008.
+func (r *Trailers) ListDisplaced(ctx context.Context, after string, limit int) ([]*trailer.Trailer, error) {
+	return r.list(ctx, `SELECT `+trailerColumns+` FROM trailers
+		WHERE displaced_at IS NOT NULL AND state <> 'DEPARTED' AND trailer_id > $1 ORDER BY trailer_id LIMIT $2`, []any{after, limit})
 }
 
 // List implements ports.TrailerRepo: oldest arrival first by (arrival, id),
@@ -164,12 +174,13 @@ func scanTrailer(row pgx.Row) (*trailer.Trailer, error) {
 		s                                                                                    trailer.Snapshot
 		kind, load, purpose, sealState, hold, state, door, originWork, sealClass, unitScheme string
 		locKind, originKind                                                                  string
-		departed, alerted, secured                                                           *time.Time
+		departed, alerted, secured, displaced                                                *time.Time
 		securedBy, hazmatClass, unNumber                                                     string
 	)
 	if err := row.Scan(&s.ID, &s.SiteID, &s.SCAC, &s.Number, &kind, &load, &s.ASNNumbers, &s.OutboundRef, &purpose,
 		&s.SealNumber, &sealState, &hold, &state, &locKind, &s.Location.Code, &door, &originKind, &s.Origin.Code, &originWork,
-		&s.VisitID, &s.AppointmentID, &s.ArrivedAt, &departed, &alerted, &s.Version, &sealClass, &unitScheme, &secured, &securedBy, &s.SecurerRef, &hazmatClass, &unNumber, &s.Classification.RequiresTemperatureControl); err != nil {
+		&s.VisitID, &s.AppointmentID, &s.ArrivedAt, &departed, &alerted, &s.Version, &sealClass, &unitScheme, &secured, &securedBy, &s.SecurerRef, &hazmatClass, &unNumber, &s.Classification.RequiresTemperatureControl,
+		&displaced, &s.DisplacedFrom); err != nil {
 		return nil, err
 	}
 	s.Kind, s.LoadState, s.Purpose = shared.TrailerKind(kind), shared.LoadState(load), shared.Purpose(purpose)
@@ -179,6 +190,7 @@ func scanTrailer(row pgx.Row) (*trailer.Trailer, error) {
 	s.Classification.HazmatClass, s.Classification.UNNumber = shared.HazmatClass(hazmatClass), shared.UNNumber(unNumber)
 	s.Location.Kind, s.Origin.Kind = shared.LocationKind(locKind), shared.LocationKind(originKind)
 	s.ArrivedAt, s.DepartedAt, s.DwellAlertedAt = s.ArrivedAt.UTC(), timeOrZero(departed), timeOrZero(alerted)
+	s.DisplacedAt = timeOrZero(displaced)
 	t, err := trailer.Restore(s)
 	if err != nil {
 		return nil, fmt.Errorf("stored trailer %s is invalid: %w", s.ID, err)

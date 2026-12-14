@@ -82,8 +82,8 @@ func TestEveryPublishedTypeOfTheContractHasAStandardsDecision(t *testing.T) {
 	published := publishedEvents(contract)
 	decided := append([]string(nil), standards.Events()...)
 	sort.Strings(decided)
-	if len(published) != 23 {
-		t.Fatalf("%d published types found in apis/asyncapi.yaml, want 23: the detector is broken", len(published))
+	if len(published) != 24 {
+		t.Fatalf("%d published types found in apis/asyncapi.yaml, want 24: the detector is broken", len(published))
 	}
 	if strings.Join(published, ",") != strings.Join(decided, ",") {
 		t.Fatalf("%s", archViolation("contents",
@@ -134,8 +134,8 @@ func TestTheContractDeclaresTheStandardFieldsOnTheRightSchemasAsOptional(t *test
 		}
 		checked++
 	}
-	if checked != 23 {
-		t.Fatalf("%d data schemas were checked, want 23: the detector is broken", checked)
+	if checked != 24 {
+		t.Fatalf("%d data schemas were checked, want 24: the detector is broken", checked)
 	}
 }
 

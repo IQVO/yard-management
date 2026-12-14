@@ -11,7 +11,7 @@ description: "Every event Yard Management publishes and consumes, with full Clou
 Every event this context publishes and consumes, from
 `contexts[yard-management].publishes` and `.consumes`. The envelope follows the
 yard [CloudEvents standard](https://iqvo.github.io/warehouse-docs/yard/strategic-design/event-standard-cloudevents).
-There are **twenty-three published events** (thirteen integration, ten analytics only)
+There are **twenty-four published events** (fourteen integration, ten analytics only)
 and **sixteen consumed events** (nine from `dock-scheduling`, three from `facility-layout`, four from `inbound-receiving`). The split is as built (service ADR 0004, refined by ADR 0010 on
 2026-11-09, which moved `DoorWorkCompleted` and `TrailerDeparted` to the integration topic; ADR 0013 added `TrailerSecured` and `TrailerSecuringReleased`; ADR 0015 added `InspectionCompleted` and `InspectionFailed`); the AsyncAPI is
 version 3.0.0 and the topic of each channel is in its `address`.
@@ -62,6 +62,7 @@ Topic `warehouse.yard-management.events` (each message also goes, as a twin, to 
 | `TrailerUndocked` | `com.warehouse.wms.yard-management.trailer.TrailerUndocked` | `trailer_id`, `site_id`, `door_code`, `appointment_id`, `undocked_at`, `version` | the trailer leaves a door: `StartMoving` or `Depart` from `DOCKED` | `dock-scheduling` |
 | `SealExceptionRaised` | `com.warehouse.wms.yard-management.trailer.SealExceptionRaised` | `trailer_id`, `site_id`, `appointment_id`, `expected_seal_number`, `found_seal_number`, `raised_at` | policy `SealCheckAtGate` | `exception-management` |
 | `TrailerDwellExceeded` | `com.warehouse.wms.yard-management.trailer.TrailerDwellExceeded` | `trailer_id`, `site_id`, `kind`, `dwell_minutes`, `threshold_minutes`, `location_code` | `DwellSweep` | `exception-management` |
+| `TrailerDisplacementUnresolved` | `com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved` | `trailer_id`, `site_id`, `visit_id`, `location_kind`, `location_code`, `reason` (`DOOR_CLOSED`, `SLOT_RETIRED`), `door_work`, `detail`, `flagged_at`, `version` | `DisplacedTrailerRelocation` (ADR 0022) | none yet (candidate: `exception-management`) |
 | `DoorWorkCompleted` | `com.warehouse.wms.yard-management.trailer.DoorWorkCompleted` | `trailer_id`, `site_id`, `door_code`, `appointment_id`, `completed_at`, `load_state`, `version` | `CompleteDoorWork` (also `AutoCompleteUnload`) | `outbound-shipping` |
 | `TrailerDeparted` | `com.warehouse.wms.yard-management.trailer.TrailerDeparted` | `trailer_id`, `site_id`, `visit_id`, `departed_at`, `dwell_minutes`, `load_state`, `seal_number`, `version`; optional `x12_status`, `cbv_biz_step` | `Depart` | `outbound-shipping` |
 | `TrailerSecured` | `com.warehouse.wms.yard-management.trailer.TrailerSecured` | `trailer_id`, `site_id`, `door_code`, `method`, `secured_at`, `version` | `SecureTrailer` (not raised again for the same method) | none yet |

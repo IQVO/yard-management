@@ -24,6 +24,7 @@ func (t *Trailer) StartMoving(at time.Time) error {
 	}
 	t.origin, t.originWork = t.loc, t.work
 	t.state, t.loc, t.work = InMove, shared.Location{}, ""
+	t.clearDisplacement()
 	t.version++
 	return nil
 }
@@ -112,6 +113,7 @@ func (t *Trailer) Depart(visitID string, at time.Time) error {
 		t.visitID = visitID
 	}
 	t.state, t.loc, t.work, t.departedAt = Departed, shared.Location{}, "", at.UTC()
+	t.clearDisplacement()
 	dwell := int64(at.Sub(t.arrivedAt) / time.Minute)
 	t.emit(TrailerDeparted{
 		Header: t.header("TrailerDeparted", at), TrailerID: t.id, SiteID: t.site, VisitID: shared.Str(t.visitID),
