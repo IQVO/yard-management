@@ -51,3 +51,11 @@ Feature: A trailer at a door that closes or a slot that retires is relocated, or
     When facility-layout delivers event "evt-gone-1" decommissioning slot "WH1-Y01"
     Then the latest move of trailer "TR-1" goes to SPOT "WH1-Y02"
     And the latest move of trailer "TR-1" has reason RELOCATE and performer HOSTLER
+
+  Scenario: A trailer still secured at a door that closes is flagged, not moved
+    Given trailer "TR-1" is docked at door "WH1-D02"
+    And the dock operator secures trailer "TR-1" with RESTRAINT
+    When the door "WH1-D02" is closed for the next 2 hours
+    Then trailer "TR-1" has no open move
+    And trailer "TR-1" is DOCKED at DOOR "WH1-D02"
+    And the event "TrailerDisplacementUnresolved" was published 1 time

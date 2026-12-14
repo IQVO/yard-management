@@ -160,3 +160,18 @@ func TestAnEmptySlotOrDoorRetiresQuietly(t *testing.T) {
 		t.Fatalf("events %+v", e.Store.Events())
 	}
 }
+
+func TestAStillSecuredTrailerUnderAClosureIsFlaggedNotMoved(t *testing.T) {
+	e := yardEnv()
+	e.Book(appointment("appt-1", "WH1-D1", yardtest.T0))
+	_, tr := dockedFor(t, e, "appt-1")
+	_, err := e.Yard.SecureTrailer(e.Ctx, tr.TrailerID, "RESTRAINT", "op-1")
+	must(t, err)
+	must(t, e.Yard.ScheduleClosure(e.Ctx, "ev-c1", closure("clo-1", "WH1-D1", e.Store.Now())))
+	if _, err := e.Store.Moves().FindOpenByTrailer(e.Ctx, tr.TrailerID); err == nil {
+		t.Fatal("a trailer still secured at the door is not moved")
+	}
+	if n := len(eventsNamed(e, "TrailerDisplacementUnresolved")); n != 1 {
+		t.Fatalf("flags %d, want 1", n)
+	}
+}
