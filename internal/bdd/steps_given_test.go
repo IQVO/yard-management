@@ -29,6 +29,7 @@ func initializeScenario(sc *godog.ScenarioContext) {
 	registerInspectionSteps(sc, w)
 	registerRuleSteps(sc, w)
 	registerStandardsSteps(sc, w)
+	registerDisplacementSteps(sc, w)
 }
 
 func registerGivenSteps(sc *godog.ScenarioContext, w *world) {

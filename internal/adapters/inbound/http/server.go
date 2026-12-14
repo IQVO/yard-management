@@ -100,6 +100,7 @@ func NewRouter(s *Server) http.Handler {
 
 	swept.Post("/dwell-sweeps", s.handleDwellSweep)
 	swept.Post("/move-lease-sweeps", s.handleLeaseSweep)
+	swept.Post("/door-closure-sweeps", s.handleDoorClosureSweep)
 
 	s.mountReports(r)
 	return r
