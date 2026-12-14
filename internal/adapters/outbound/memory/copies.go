@@ -244,17 +244,14 @@ func (c *Closures) Closed(_ context.Context, doorCode string, at time.Time) (boo
 func (c *Closures) EffectiveDoors(_ context.Context, at time.Time, after string, limit int) ([]string, error) {
 	c.s.mu.Lock()
 	defer c.s.mu.Unlock()
-	set := map[string]bool{}
+	out := []string{}
 	for _, v := range c.s.st.closures {
 		if v.DoorCode > after && !v.Lifted && !at.Before(v.From) && at.Before(v.To) {
-			set[v.DoorCode] = true
+			out = append(out, v.DoorCode)
 		}
 	}
-	out := make([]string, 0, len(set))
-	for code := range set {
-		out = append(out, code)
-	}
-	sort.Strings(out)
+	slices.Sort(out)
+	out = slices.Compact(out)
 	if len(out) > limit {
 		out = out[:limit]
 	}
