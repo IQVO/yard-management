@@ -1233,7 +1233,8 @@ components:
       name: TrailerDisplacementUnresolved
       title: TrailerDisplacementUnresolved
       summary: A trailer stands at a door that closed or a slot that retired and no relocation move could be requested
-        (door work in progress, still secured, or no free compatible spot). Raised once per place.
+        (door work in progress, still secured, or no free compatible spot), or the relocation request itself is refused.
+        Raised once per stay.
       description: '`type` = `com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved`; subject and key =
         `trailer_id`; dataschema `urn:warehouse:yard-management:events:TrailerDisplacementUnresolved:v1`.'
       x-no-consumer-reason: 'No consumer yet: the yard''s own exception that a closed door or a retired slot still holds a trailer
@@ -1278,7 +1279,8 @@ components:
       name: TrailerDisplacementUnresolved
       title: TrailerDisplacementUnresolved
       summary: A trailer stands at a door that closed or a slot that retired and no relocation move could be requested
-        (door work in progress, still secured, or no free compatible spot). Raised once per place.
+        (door work in progress, still secured, or no free compatible spot), or the relocation request itself is refused.
+        Raised once per stay.
       description: '`type` = `com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved`; subject and key =
         `trailer_id`; dataschema `urn:warehouse:yard-management:analytics:TrailerDisplacementUnresolved:v1`. Byte-identical payload to the integration
         topic.'
