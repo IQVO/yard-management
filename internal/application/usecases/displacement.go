@@ -3,6 +3,7 @@ package usecases
 import (
 	"context"
 	"errors"
+	"log/slog"
 
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/application/views"
@@ -76,7 +77,7 @@ func (y *Yard) relocateAtSlot(ctx context.Context, code string) error {
 		return err
 	}
 	_, err = y.relocateDisplaced(ctx, shared.Location{Kind: info.Kind, Code: code}, trailer.SlotRetired)
-	return err
+	return nonFatal(ctx, code, err)
 }
 
 // relocateAtClosedDoor runs DisplacedTrailerRelocation for the trailer at the
@@ -92,5 +93,23 @@ func (y *Yard) relocateAtClosedDoor(ctx context.Context, c views.Closure) error 
 		return err
 	}
 	_, err = y.relocateDisplaced(ctx, shared.Location{Kind: shared.Door, Code: c.DoorCode}, trailer.DoorClosed)
-	return err
+	return nonFatal(ctx, c.DoorCode, err)
+}
+
+// nonFatal keeps a refused relocation from blocking the consumed fact: a
+// closure or a retirement is recorded in the local copy even when the trailer
+// standing there cannot be handled now (a row the domain refuses, a move or a
+// place taken meanwhile). The refusal is logged at INFO; a closed door is tried
+// again by every sweep pass, a retired slot is left to the supervisor. An infrastructure error (or a transient conflict) is returned,
+// so the event is redelivered.
+func nonFatal(ctx context.Context, code string, err error) error {
+	refused := errors.Is(err, shared.ErrValidation) || errors.Is(err, shared.ErrIllegalTransition) ||
+		errors.Is(err, shared.ErrUnknownLocation) || errors.Is(err, yardmove.ErrTrailerHasOpenMove) ||
+		errors.Is(err, trailer.ErrLocationOccupied) || errors.Is(err, yardmove.ErrDestinationReserved)
+	if err == nil || !refused {
+		return err
+	}
+	slog.InfoContext(ctx, "displaced trailer not relocated now",
+		"location_code", code, "error", err.Error())
+	return nil
 }

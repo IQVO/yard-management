@@ -81,3 +81,34 @@ func TestTheSweepPagesPastTheFirstHundredDoors(t *testing.T) {
 		t.Fatalf("the trailer behind the first page is relocated: %+v", sw)
 	}
 }
+
+func TestAFailedRelocationDoesNotBlockTheClosureOrRetirementFact(t *testing.T) {
+	for name, c := range map[string]struct {
+		err   error
+		fatal bool
+	}{
+		"a refused row is left to the sweep": {shared.Invalid("stored trailer row is corrupt"), false},
+		"an infrastructure error is retried": {errors.New("connection reset"), true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := yardEnv()
+			deps := yardtest.Deps(e.Store)
+			deps.Trailers = failingAt{TrailerRepo: deps.Trailers, code: "WH1-D1", err: c.err}
+			y := usecases.New(deps)
+			closeErr := y.ScheduleClosure(e.Ctx, "ev-c1", closure("clo-1", "WH1-D1", e.Store.Now()))
+			retireErr := y.DecommissionSlot(e.Ctx, "ev-d1", "WH1-D1")
+			if (closeErr != nil) != c.fatal || (retireErr != nil) != c.fatal {
+				t.Fatalf("closure err %v, retirement err %v, want fatal=%v", closeErr, retireErr, c.fatal)
+			}
+			if c.fatal {
+				return
+			}
+			if closed, _ := e.Store.Closures().Closed(e.Ctx, "WH1-D1", e.Store.Now()); !closed {
+				t.Fatal("the closure copy is updated")
+			}
+			if info, _, _ := e.Store.Locations().Get(e.Ctx, "WH1-D1"); info.Active {
+				t.Fatal("the slot copy is retired")
+			}
+		})
+	}
+}
