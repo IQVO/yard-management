@@ -17,44 +17,61 @@ import (
 // the sweep takes.
 const closureSweepPage = 100
 
-// SweepDoorClosures is the DoorClosureSweep (ADR 0022), in two passes:
+// SweepDoorClosures is the DoorClosureSweep (ADR 0022), in three passes:
 //
 //  1. every door under a closure that is effective now (its start reached
 //     since the closure was scheduled) runs DisplacedTrailerRelocation for the
 //     trailer docked there;
-//  2. every trailer flagged as displaced whose place is still unusable (a
+//  2. every decommissioned spot or door a trailer still stands at does the
+//     same, so a trailer whose relocation was cancelled is taken again;
+//  3. every trailer flagged as displaced whose place is still unusable (a
 //     closed door, or a spot or door facility-layout retired) is tried again,
 //     so it is relocated once a spot frees, its door work ends or its securing
 //     is released; it is never flagged twice for the same stay.
 //
-// Both passes read in pages; each place is its own unit of work, and a place
+// Every pass reads in pages; each place is its own unit of work, and a place
 // that changed meanwhile is skipped and taken by the next pass. Count is the
 // number of trailers that got a move or a flag; a second pass counts none.
 func (y *Yard) SweepDoorClosures(ctx context.Context) (views.Sweep, error) {
 	now := y.now()
-	doors, doorsErr := y.sweepClosedDoors(ctx)
+	doors, doorsErr := y.sweepPlaces(ctx, trailer.DoorClosed, func(after string) ([]shared.Location, error) {
+		codes, err := y.d.Closures.EffectiveDoors(ctx, now, after, closureSweepPage)
+		locs := make([]shared.Location, 0, len(codes))
+		for _, code := range codes {
+			locs = append(locs, shared.Location{Kind: shared.Door, Code: code})
+		}
+		return locs, err
+	})
+	retired, retiredErr := y.sweepPlaces(ctx, trailer.SlotRetired, func(after string) ([]shared.Location, error) {
+		slots, err := y.d.Locations.RetiredOccupied(ctx, after, closureSweepPage)
+		locs := make([]shared.Location, 0, len(slots))
+		for _, s := range slots {
+			locs = append(locs, shared.Location{Kind: s.Kind, Code: s.Code})
+		}
+		return locs, err
+	})
 	flagged, flaggedErr := y.sweepFlagged(ctx)
-	return views.Sweep{SweptAt: now, Count: doors + flagged}, errors.Join(doorsErr, flaggedErr)
+	return views.Sweep{SweptAt: now, Count: doors + retired + flagged}, errors.Join(doorsErr, retiredErr, flaggedErr)
 }
 
-func (y *Yard) sweepClosedDoors(ctx context.Context) (int, error) {
-	now := y.now()
+// sweepPlaces runs DisplacedTrailerRelocation for every place page returns,
+// page by page by code, until a short page.
+func (y *Yard) sweepPlaces(ctx context.Context, reason trailer.DisplacementReason, page func(after string) ([]shared.Location, error)) (int, error) {
 	count, after := 0, ""
 	var failed []error
 	for {
-		doors, err := y.d.Closures.EffectiveDoors(ctx, now, after, closureSweepPage)
+		locs, err := page(after)
 		if err != nil {
-			return count, err
+			return count, errors.Join(append(failed, err)...)
 		}
-		for _, door := range doors {
-			loc := shared.Location{Kind: shared.Door, Code: door}
-			changed, err := y.sweepPlace(ctx, loc, trailer.DoorClosed)
+		for _, loc := range locs {
+			changed, err := y.sweepPlace(ctx, loc, reason)
 			count, failed = tally(ctx, loc, changed, err, count, failed)
 		}
-		if len(doors) < closureSweepPage {
+		if len(locs) < closureSweepPage {
 			return count, errors.Join(failed...)
 		}
-		after = doors[len(doors)-1]
+		after = locs[len(locs)-1].Code
 	}
 }
 
@@ -64,7 +81,7 @@ func (y *Yard) sweepFlagged(ctx context.Context) (int, error) {
 	for {
 		page, err := y.d.Trailers.ListDisplaced(ctx, after, closureSweepPage)
 		if err != nil {
-			return count, err
+			return count, errors.Join(append(failed, err)...)
 		}
 		for _, tr := range page {
 			reason, unusable, err := y.unusable(ctx, tr.Location())

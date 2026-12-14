@@ -267,7 +267,8 @@ curl -X POST http://<api-host>/dwell-sweeps -H 'Content-Type: application/json' 
 ### Door-closure sweep and displaced trailers (ADR 0022)
 
 `POST /door-closure-sweeps` has no CronJob yet (a follow-up after the release): call it by hand or from an
-external scheduler. One pass relocates the trailer at every door whose closure has started, and tries again every
+external scheduler. One pass relocates the trailer at every door whose closure has started and at every retired spot
+or door (also after a supervisor cancelled its relocation), and tries again every
 trailer flagged by `TrailerDisplacementUnresolved` whose door is still closed or whose spot or door is still retired
 (once a spot frees, the door work ends or the securing is released, it gets its move; it is never flagged twice for
 the same stay). A trailer is flagged when no compatible spot is free, when its door work is in progress or it is still
@@ -275,7 +276,8 @@ secured, and when the domain refuses its relocation request (the refusal is in t
 taken again by the next pass. A flag is the supervisor's work item and `POST /moves` the escape hatch: when the sweep
 cannot help (no compatible spot on site), the
 supervisor sends the trailer elsewhere with `POST /moves` (`{"trailerId": ..., "to": {"kind": "SPOT", "code": ...}}`),
-or cancels an unwanted relocation with `POST /moves/{moveId}/cancellations`. A trailer row that cannot be read at
+or cancels an unwanted relocation with `POST /moves/{moveId}/cancellations` (while the door stays closed or the slot
+retired, the next pass requests a new one: to keep the trailer elsewhere, use `POST /moves`). A trailer row that cannot be read at
 all is logged at INFO with its `location_code` (consumer: `displaced trailer not relocated now`; sweep: `door-closure
 sweep could not handle a place`, also in the joined error) and is not flagged. A race on the relocation (another
 writer's open move or reservation) redelivers the closure or retirement event; the retry commits it.

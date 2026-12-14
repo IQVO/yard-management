@@ -18,7 +18,9 @@ Policy **DisplacedTrailerRelocation** runs for the trailer at a place when the p
 - **When.** `DecommissionSlot` (spot or door) and `ScheduleClosure` when the door copy says the door is closed now
   (both in the consumed event's unit of work); a closure whose start lies ahead is taken by **`SweepDoorClosures`**,
   which reads the doors under a closure effective at its instant (`Closures.EffectiveDoors`, pages of 100 by door
-  code) and runs the policy per door, each door its own unit of work. The same sweep then revisits every flagged
+  code) and runs the policy per door, each door its own unit of work. It does the same for every decommissioned
+  spot or door a trailer still stands at (`Locations.RetiredOccupied`, pages of 100 by code), so a trailer whose
+  relocation was cancelled there is taken again. The same sweep then revisits every flagged
   trailer (`TrailerRepo.ListDisplaced`, pages of 100 by trailer id, partial index of migration 0008) whose door is
   still closed or whose spot or door is still retired, so a trailer flagged for want of a free spot, for door work
   in progress or for a securing is relocated once that clears. A lifted or ended closure changes nothing.

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/claudioed/yard-management/internal/domain/shared"
+	"github.com/claudioed/yard-management/internal/domain/trailer"
 )
 
 func seedSite(t *testing.T, s Store) {
@@ -27,6 +28,7 @@ func Locations(t *testing.T, newStore NewStore) {
 		"slots list by site, active only, by code":                   locationsCaseSlotsListBySiteActiveOnlyByCode,
 		"free spots skip trailers, open-move reservations and doors": locationsCaseFreeSpotsSkipTrailersOpenMoveReservationsAndDoors,
 		"a spot kind is stored, replaced and filters the free spots": locationsCaseASpotKindIsStoredReplacedAndFiltersFreeSpots,
+		"retired slots a trailer still stands at, by code, paged":    locationsCaseRetiredOccupiedSlotsByCodePaged,
 	})
 }
 
@@ -161,5 +163,50 @@ func locationsCaseASpotKindIsStoredReplacedAndFiltersFreeSpots(t *testing.T, s S
 	must(t, s.LocationFeed.ApplySlot(bg, "WH1-P3", "z-yard", shared.Spot, "", shared.SpotKindUnknown))
 	if got, _, _ := s.Locations.Get(bg, "WH1-P3"); got.SpotKind != shared.SpotKindUnknown {
 		t.Fatalf("a registration without a kind clears it: %+v", got)
+	}
+}
+
+// locationsCaseRetiredOccupiedSlotsByCodePaged: RetiredOccupied lists the
+// decommissioned slots a PARKED or DOCKED trailer stands at, by code after the
+// cursor; an empty retired slot, an active occupied one, and a slot whose
+// trailer left are not listed.
+func locationsCaseRetiredOccupiedSlotsByCodePaged(t *testing.T, s Store) {
+	seedSite(t, s)
+	codes := func(after string, limit int) []string {
+		t.Helper()
+		got, err := s.Locations.RetiredOccupied(bg, after, limit)
+		must(t, err)
+		out := []string{}
+		for _, l := range got {
+			out = append(out, l.Code)
+		}
+		return out
+	}
+	park := func(id string, loc shared.Location) *trailer.Trailer {
+		tr := Arrived(t, id, "WH1", "T"+id, 0)
+		must(t, s.Trailers.Save(bg, tr))
+		ArriveAt(t, tr, loc, time.Minute)
+		must(t, s.Trailers.Save(bg, tr))
+		return tr
+	}
+	leaving := park("trl-1", spot("WH1-P1"))
+	park("trl-2", door("WH1-D1"))
+	park("trl-3", spot("WH1-P3"))
+	for _, code := range []string{"WH1-P1", "WH1-P2", "WH1-D1"} {
+		must(t, s.LocationFeed.Decommission(bg, code))
+	}
+	if got := codes("", 10); !reflect.DeepEqual(got, []string{"WH1-D1", "WH1-P1"}) {
+		t.Fatalf("retired and occupied = %v", got)
+	}
+	if got := codes("WH1-D1", 1); !reflect.DeepEqual(got, []string{"WH1-P1"}) {
+		t.Fatalf("after WH1-D1 = %v", got)
+	}
+	if got, _ := s.Locations.RetiredOccupied(bg, "", 1); len(got) != 1 || got[0].Kind != shared.Door || got[0].Active {
+		t.Fatalf("limit 1 and the slot's kind: %+v", got)
+	}
+	must(t, leaving.StartMoving(T0.Add(2*time.Minute)))
+	must(t, s.Trailers.Save(bg, leaving))
+	if got := codes("", 10); !reflect.DeepEqual(got, []string{"WH1-D1"}) {
+		t.Fatalf("a slot whose trailer left is not listed: %v", got)
 	}
 }

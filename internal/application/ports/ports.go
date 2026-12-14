@@ -151,6 +151,9 @@ type Locations interface {
 	// are reserved by no open move; zoneIDs, when not empty, restricts them to those zones and kinds, when
 	// not empty, to spots of those kinds (shared.SpotKindUnknown selects the spots with no kind, ADR 0014).
 	FreeSpots(ctx context.Context, siteID string, zoneIDs []string, kinds []shared.SpotKind, limit int) ([]string, error)
+	// RetiredOccupied returns, by code, up to limit decommissioned slots with a code greater than after that a
+	// PARKED or DOCKED trailer still stands at (ADR 0022).
+	RetiredOccupied(ctx context.Context, after string, limit int) ([]views.LocationInfo, error)
 }
 
 // LocationFeed is the write side of the LocationView.
