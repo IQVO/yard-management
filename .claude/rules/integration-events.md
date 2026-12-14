@@ -12,7 +12,7 @@ paths:
 # Cross-service integration events (Kafka)
 
 This service BOTH publishes and consumes. It publishes 24 event types: 14 to
-`warehouse.yard-management.events` (the integration topic) and all 23 to
+`warehouse.yard-management.events` (the integration topic) and all 24 to
 `warehouse.yard-management.analytics` (consumed only by this service's own
 projector, ADR 0006), so 10 types are analytics-only. It consumes
 `warehouse.dock-scheduling.events` (including the carrier registry events,

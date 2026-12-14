@@ -42,7 +42,7 @@ optional field), whereas a wrong one is a published contract error that history 
 ### 3. The mapping
 
 `variant` is the one data field a meaning depends on: the `outcome` of `InspectionCompleted`, the `reason` of `TrailerHeld`. Names are as
-the code lists publish them. Every one of the 23 published types has a row.
+the code lists publish them. Every one of the 24 published types has a row.
 
 | Event | Variant | `x12_status` | `cbv_biz_step` | `cbv_disposition` | Decision |
 |---|---|---|---|---|---|
