@@ -264,6 +264,20 @@ curl -X POST http://<api-host>/dwell-sweeps -H 'Content-Type: application/json' 
 curl -X POST http://<api-host>/dwell-sweeps -H 'Content-Type: application/json' -d '{"siteId":"WH1"}'
 ```
 
+### Door-closure sweep and displaced trailers (ADR 0022)
+
+`POST /door-closure-sweeps` has no CronJob yet (a follow-up after the release): call it by hand or from an
+external scheduler. One pass relocates the trailer at every door whose closure has started, and tries again every
+trailer flagged by `TrailerDisplacementUnresolved` whose door is still closed or whose spot or door is still retired
+(once a spot frees, the door work ends or the securing is released, it gets its move; it is never flagged twice for
+the same stay). A flag is the supervisor's work item: when the sweep cannot help (no compatible spot on site), the
+supervisor sends the trailer elsewhere with `POST /moves` (`{"trailerId": ..., "to": {"kind": "SPOT", "code": ...}}`),
+or cancels an unwanted relocation with `POST /moves/{moveId}/cancellations`.
+
+```text
+curl -X POST http://<api-host>/door-closure-sweeps
+```
+
 ## Routine procedures
 
 | Task | How |

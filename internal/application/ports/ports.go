@@ -58,6 +58,9 @@ type TrailerRepo interface {
 	ListOnSite(ctx context.Context, siteID string) ([]*trailer.Trailer, error)
 	// List returns at most limit trailers by arrival, strictly after the keyset position.
 	List(ctx context.Context, f views.TrailerFilter, after *views.Key, limit int) ([]*trailer.Trailer, error)
+	// ListDisplaced returns, by id, at most limit trailers with an id greater than after that carry a displacement
+	// flag for the place they stand at (ADR 0022).
+	ListDisplaced(ctx context.Context, after string, limit int) ([]*trailer.Trailer, error)
 }
 
 // MoveRepo persists YardMove aggregates. Save maps the unique indexes to

@@ -18,7 +18,10 @@ Policy **DisplacedTrailerRelocation** runs for the trailer at a place when the p
 - **When.** `DecommissionSlot` (spot or door) and `ScheduleClosure` when the door copy says the door is closed now
   (both in the consumed event's unit of work); a closure whose start lies ahead is taken by **`SweepDoorClosures`**,
   which reads the doors under a closure effective at its instant (`Closures.EffectiveDoors`, pages of 100 by door
-  code) and runs the policy per door, each door its own unit of work. A lifted or ended closure changes nothing.
+  code) and runs the policy per door, each door its own unit of work. The same sweep then revisits every flagged
+  trailer (`TrailerRepo.ListDisplaced`, pages of 100 by trailer id, partial index of migration 0008) whose door is
+  still closed or whose spot or door is still retired, so a trailer flagged for want of a free spot, for door work
+  in progress or for a securing is relocated once that clears. A lifted or ended closure changes nothing.
 - **Relocate through the existing move model.** The trailer gets a hostler `YardMove` (`FROM_DOOR` from a door,
   `RELOCATE` from a spot, default band) to the first free spot chosen by the existing `firstFreeSpot` rules: the
   site's parking zones, the hazmat and reefer placement rules (ADR 0014), holds and reservations. The move raises the
@@ -28,7 +31,9 @@ Policy **DisplacedTrailerRelocation** runs for the trailer at a place when the p
   `DOOR_CLOSED`|`SLOT_RETIRED`, door_work, detail, flagged_at, version}: door work IN_PROGRESS (a trailer mid-loading
   or mid-unloading is never moved; the closure owner decides), the trailer is still secured at the door (ADR 0013),
   or there is no free compatible spot (including a held trailer, which no spot takes). The trailer records
-  `displaced_at` / `displaced_from` (migration 0008), so it is flagged once per place.
+  `displaced_at` / `displaced_from` (migration 0008), so it is flagged once per stay at a place; the marker is
+  cleared when the trailer starts moving or departs, so a later stay is judged afresh. The supervisor's path for a
+  flag the sweep cannot clear is `POST /moves` to a place of their choice (runbook, Sweeps).
 - **Idempotent.** A trailer with an open move is left alone (a second pass requests no second move); a flagged
   trailer still at the same place is not flagged again. A sweep run twice counts nothing the second time.
 - **Locks.** Each door or slot holds at most one trailer, so the policy writes one trailer and at most one move per

@@ -112,6 +112,13 @@ func (r *Trailers) ListOnSite(ctx context.Context, siteID string) ([]*trailer.Tr
 	return r.list(ctx, `SELECT `+trailerColumns+` FROM trailers`+w.clause()+` ORDER BY arrived_at, trailer_id`, w.args)
 }
 
+// ListDisplaced implements ports.TrailerRepo: the flagged trailers by id,
+// through the partial index of migration 0008.
+func (r *Trailers) ListDisplaced(ctx context.Context, after string, limit int) ([]*trailer.Trailer, error) {
+	return r.list(ctx, `SELECT `+trailerColumns+` FROM trailers
+		WHERE displaced_at IS NOT NULL AND state <> 'DEPARTED' AND trailer_id > $1 ORDER BY trailer_id LIMIT $2`, []any{after, limit})
+}
+
 // List implements ports.TrailerRepo: oldest arrival first by (arrival, id),
 // strictly after the keyset position; an empty state means "not DEPARTED".
 func (r *Trailers) List(ctx context.Context, f views.TrailerFilter, after *views.Key, limit int) ([]*trailer.Trailer, error) {

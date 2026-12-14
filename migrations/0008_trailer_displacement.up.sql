@@ -3,3 +3,6 @@
 ALTER TABLE trailers
     ADD COLUMN displaced_at TIMESTAMPTZ,
     ADD COLUMN displaced_from TEXT NOT NULL DEFAULT '';
+
+-- The door-closure sweep revisits the flagged trailers (ADR 0022).
+CREATE INDEX idx_trailers_displaced ON trailers (trailer_id) WHERE displaced_at IS NOT NULL;

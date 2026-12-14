@@ -175,3 +175,32 @@ func TestAStillSecuredTrailerUnderAClosureIsFlaggedNotMoved(t *testing.T) {
 		t.Fatalf("flags %d, want 1", n)
 	}
 }
+
+func TestAFlagOnARetiredSpotIsRetriedWhenASpotFrees(t *testing.T) {
+	e := yardtest.New()
+	e.Site("WH1", []string{"WH1-P1", "WH1-P2"}, map[string]string{"WH1-D1": "Both"})
+	_, a := arrived(t, e)
+	_, b := arrived(t, e, func(in *usecases.CheckInInput) { in.Trailers[0].UnitNumber, in.TractorPlate = "T2", "PLATE2" })
+	must(t, e.Yard.DecommissionSlot(e.Ctx, "ev-d1", a.Location.Code))
+	if n := len(eventsNamed(e, "TrailerDisplacementUnresolved")); n != 1 {
+		t.Fatalf("setup: flags %d", n)
+	}
+	if sw, err := e.Yard.SweepDoorClosures(e.Ctx); err != nil || sw.Count != 0 {
+		t.Fatalf("still no free spot: %+v %v", sw, err)
+	}
+	mv, err := e.Yard.RequestMove(e.Ctx, usecases.RequestMoveInput{TrailerID: b.TrailerID, To: shared.Location{Kind: shared.Door, Code: "WH1-D1"}})
+	must(t, err)
+	_, err = e.Yard.ClaimNextMove(e.Ctx, "WH1", "hst-1")
+	must(t, err)
+	_, err = e.Yard.CompleteMove(e.Ctx, usecases.CompleteMoveInput{MoveID: mv.MoveID, HostlerRef: "hst-1"})
+	must(t, err)
+	e.Store.SetNow(e.Store.Now().Add(time.Hour))
+	sw, err := e.Yard.SweepDoorClosures(e.Ctx)
+	must(t, err)
+	if _, err := e.Store.Moves().FindOpenByTrailer(e.Ctx, a.TrailerID); err != nil || sw.Count != 1 {
+		t.Fatalf("the trailer flagged on retired spot %s is relocated once %s frees: %+v %v", a.Location.Code, b.Location.Code, sw, err)
+	}
+	if n := len(eventsNamed(e, "TrailerDisplacementUnresolved")); n != 1 {
+		t.Fatalf("no second flag: %d", n)
+	}
+}

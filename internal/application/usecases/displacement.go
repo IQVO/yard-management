@@ -3,7 +3,6 @@ package usecases
 import (
 	"context"
 	"errors"
-	"fmt"
 
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/application/views"
@@ -11,9 +10,6 @@ import (
 	"github.com/claudioed/yard-management/internal/domain/trailer"
 	"github.com/claudioed/yard-management/internal/domain/yardmove"
 )
-
-// closureSweepPage is how many closed doors one read of the sweep takes.
-const closureSweepPage = 100
 
 // relocateDisplaced is policy DisplacedTrailerRelocation (ADR 0022): the
 // trailer standing at loc, whose place closed or retired, gets a hostler move
@@ -97,53 +93,4 @@ func (y *Yard) relocateAtClosedDoor(ctx context.Context, c views.Closure) error 
 	}
 	_, err = y.relocateDisplaced(ctx, shared.Location{Kind: shared.Door, Code: c.DoorCode}, trailer.DoorClosed)
 	return err
-}
-
-// SweepDoorClosures is the DoorClosureSweep: every door under a closure that
-// is effective now (its start reached since the closure was scheduled) runs
-// DisplacedTrailerRelocation for the trailer docked there. Doors are read in
-// pages by code; each door is its own unit of work, and a door that changed
-// meanwhile is skipped and taken by the next pass. Count is the number of
-// trailers that got a move or a flag; a second pass counts none.
-func (y *Yard) SweepDoorClosures(ctx context.Context) (views.Sweep, error) {
-	now := y.now()
-	count, after := 0, ""
-	for {
-		doors, err := y.d.Closures.EffectiveDoors(ctx, now, after, closureSweepPage)
-		if err != nil {
-			return views.Sweep{SweptAt: now, Count: count}, err
-		}
-		for _, door := range doors {
-			changed, err := y.sweepDoor(ctx, door)
-			if err != nil {
-				return views.Sweep{SweptAt: now, Count: count}, fmt.Errorf("door %s: %w", door, err)
-			}
-			if changed {
-				count++
-			}
-		}
-		if len(doors) < closureSweepPage {
-			return views.Sweep{SweptAt: now, Count: count}, nil
-		}
-		after = doors[len(doors)-1]
-	}
-}
-
-func (y *Yard) sweepDoor(ctx context.Context, door string) (bool, error) {
-	var changed bool
-	err := y.atomically(ctx, func(ctx context.Context) error {
-		var err error
-		changed, err = y.relocateDisplaced(ctx, shared.Location{Kind: shared.Door, Code: door}, trailer.DoorClosed)
-		return err
-	})
-	if isSweepSkip(err) {
-		return false, nil
-	}
-	return changed, err
-}
-
-// isSweepSkip reports the refusals that only mean "this row changed while the
-// pass ran": the next pass takes it.
-func isSweepSkip(err error) bool {
-	return errors.Is(err, ports.ErrConcurrentModification) || errors.Is(err, yardmove.ErrTrailerHasOpenMove) || errors.Is(err, trailer.ErrLocationOccupied)
 }
