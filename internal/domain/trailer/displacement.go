@@ -24,10 +24,11 @@ func (r DisplacementReason) Valid() bool { return r == DoorClosed || r == SlotRe
 // FlagDisplacement is the Trailer side of DisplacedTrailerRelocation when no
 // relocation can be made: a PARKED or DOCKED trailer whose place closed or
 // retired, and that the yard cannot move (no free compatible spot, door work
-// in progress, still secured, on hold), raises TrailerDisplacementUnresolved
-// naming its place, the reason and why it stays. It is raised once per place:
-// a second call while the trailer is still at the place it was flagged at
-// raises nothing and reports false. A trailer in a move or departed raises
+// in progress, still secured), raises TrailerDisplacementUnresolved naming its
+// place, the reason and why it stays. A held trailer is relocated like any
+// other: a hold refuses a door, not a spot. It is raised once per stay: a
+// second call before the trailer leaves the place raises nothing and reports
+// false. A trailer in a move or departed raises
 // nothing.
 func (t *Trailer) FlagDisplacement(reason DisplacementReason, detail string, at time.Time) (bool, error) {
 	if !reason.Valid() {

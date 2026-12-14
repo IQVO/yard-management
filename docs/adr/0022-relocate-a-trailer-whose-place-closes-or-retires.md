@@ -30,7 +30,8 @@ Policy **DisplacedTrailerRelocation** runs for the trailer at a place when the p
   **`TrailerDisplacementUnresolved`** {trailer_id, site_id, visit_id, location_kind, location_code, reason
   `DOOR_CLOSED`|`SLOT_RETIRED`, door_work, detail, flagged_at, version}: door work IN_PROGRESS (a trailer mid-loading
   or mid-unloading is never moved; the closure owner decides), the trailer is still secured at the door (ADR 0013),
-  or there is no free compatible spot (including a held trailer, which no spot takes). The trailer records
+  or there is no free compatible spot (a held trailer is relocated like any other: a hold refuses a door, not a
+  spot). The trailer records
   `displaced_at` / `displaced_from` (migration 0008), so it is flagged once per stay at a place; the marker is
   cleared when the trailer starts moving or departs, so a later stay is judged afresh. The supervisor's path for a
   flag the sweep cannot clear is `POST /moves` to a place of their choice (runbook, Sweeps).
@@ -56,3 +57,14 @@ the published count from 23 to 24.
 - A closure lifted and scheduled again at the same door while the same trailer still stands there raises no second
   flag; the first one is still the open fact.
 - A relocation move is an ordinary hostler move: claimed, leased and completed like any other.
+- A closure lifted after its relocation was requested does NOT cancel that move. The existing cancel command
+  (`CancelMove`, `POST /moves/{moveId}/cancellations`) is not called automatically because a relocation move cannot
+  be told apart from another FROM_DOOR move of the same trailer (a supervisor's request, ClearDoorAfterWork): the
+  move carries no origin marker, and cancelling the wrong one would undo a legitimate door clear. The move goes to a
+  free parking spot, so letting it run is harmless; the supervisor cancels it by hand when the trailer should stay.
+- A relocation the domain refuses inside the closure or slot-decommission consumer (a corrupt row, a move or a place
+  taken meanwhile) does not block the fact: the local copy is updated, the refusal is logged at INFO, and the sweep
+  tries a closed door again on its next pass; a trailer on a retired slot that was neither moved nor flagged is left
+  to the supervisor. Infrastructure errors and transaction conflicts redeliver the event.
+- The sweep continues past a place that fails (logged at INFO with the location code, reported in a joined error)
+  and treats deadlocks and serialization failures (`ports.ErrTransactionConflict`, SQLSTATE 40P01/40001) as a skip.
