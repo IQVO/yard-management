@@ -43,7 +43,11 @@ the published count from 23 to 24.
 
 ## Consequences
 
-- The sweep is scheduled like the other sweeps (ADR 0008): `POST /door-closure-sweeps` from the chart's sweep CronJob.
+- The sweep follows the repo's sweep pattern (ADR 0008): `POST /door-closure-sweeps` (`sweepDoorClosures`, tag
+  Sweeps, optional Idempotency-Key, answers the `Sweep` shape) ships in this change. The chart CronJob that calls it
+  on a timer (`sweeps-cronjob.yaml`, a `sweeps.doorClosures` value) is a follow-up after the release; until then,
+  closures effective when scheduled and slot retirements are handled at once, and a closure whose start lies ahead
+  is acted on when something calls the route.
 - A closure lifted and scheduled again at the same door while the same trailer still stands there raises no second
   flag; the first one is still the open fact.
 - A relocation move is an ordinary hostler move: claimed, leased and completed like any other.

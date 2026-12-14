@@ -1,0 +1,70 @@
+---
+id: sweep-door-closures
+title: "Run the door-closure sweep (DisplacedTrailerRelocation)"
+description: "For every door under a closure that is effective now, the trailer docked there gets a hostler move to the first free compatible spot (FROM_DOOR) or, when none can be requested (door work in progress, still secured, no free spot), raises TrailerDisplacementUnresolved once (ADR 0022). It takes the closures whose start was still ahead when they were scheduled. Naturally idempotent (a trailer with an open move or already flagged at that door is left alone); a door that another request changed meanwhile is skipped (the next sweep sees it), so the sweep never answers 409 `concurrent-modification`. `count` is the number of trailers that got a move or a flag."
+sidebar_label: "Run the door-closure sweep (DisplacedTrailerRelocation)"
+hide_title: true
+hide_table_of_contents: true
+api: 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
+sidebar_class_name: "post api-method"
+info_path: docs/api-reference/rest/yard-management-api
+custom_edit_url: null
+hide_send_button: true
+---
+
+import MethodEndpoint from "@theme/ApiExplorer/MethodEndpoint";
+import ParamsDetails from "@theme/ParamsDetails";
+import RequestSchema from "@theme/RequestSchema";
+import StatusCodes from "@theme/StatusCodes";
+import OperationTabs from "@theme/OperationTabs";
+import TabItem from "@theme/TabItem";
+import Heading from "@theme/Heading";
+import Translate from "@docusaurus/Translate";
+
+<Heading
+  as={"h1"}
+  className={"openapi__heading"}
+  children={"Run the door-closure sweep (DisplacedTrailerRelocation)"}
+>
+</Heading>
+
+<MethodEndpoint
+  method={"post"}
+  path={"/door-closure-sweeps"}
+  context={"endpoint"}
+>
+  
+</MethodEndpoint>
+
+
+
+For every door under a closure that is effective now, the trailer docked there gets a hostler move to the first free compatible spot (FROM_DOOR) or, when none can be requested (door work in progress, still secured, no free spot), raises TrailerDisplacementUnresolved once (ADR 0022). It takes the closures whose start was still ahead when they were scheduled. Naturally idempotent (a trailer with an open move or already flagged at that door is left alone); a door that another request changed meanwhile is skipped (the next sweep sees it), so the sweep never answers 409 `concurrent-modification`. `count` is the number of trailers that got a move or a flag.
+
+<Heading
+  id={"request"}
+  as={"h2"}
+  className={"openapi-tabs__heading"}
+>
+  <Translate id="theme.openapi.request.title">Request</Translate>
+</Heading>
+
+<ParamsDetails
+  {...require("./sweep-door-closures.ParamsDetails.json")}
+>
+  
+</ParamsDetails>
+
+<RequestSchema
+  {...require("./sweep-door-closures.RequestSchema.json")}
+>
+  
+</RequestSchema>
+
+<StatusCodes
+  {...require("./sweep-door-closures.StatusCodes.json")}
+>
+  
+</StatusCodes>
+
+
+      
