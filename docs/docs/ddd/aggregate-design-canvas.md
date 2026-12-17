@@ -212,6 +212,12 @@ those in. See [Occupancy across aggregates](#occupancy-across-aggregates).
 - **`SealCheckAtGate`** (this context): see `YardVisit`.
 - **`DwellSweep`** (this context): `POST /dwell-sweeps` raises
   `TrailerDwellExceeded` once per trailer and threshold crossing.
+- **`DisplacedTrailerRelocation`** (this context, ADR 0022): when a door closure
+  takes effect (on `DoorClosureScheduled`, or at its start through
+  `POST /door-closure-sweeps`) or facility-layout decommissions the spot or door,
+  the trailer there gets a `HOSTLER` move (`FROM_DOOR` / `RELOCATE`) to the first
+  free compatible spot; otherwise (door work `IN_PROGRESS`, still secured, no free
+  spot) the Trailer raises `TrailerDisplacementUnresolved`, once per place.
 - **`ActualDoorWins`** (`dock-scheduling`, a neighbour's reaction): on
   `TrailerDocked` at a door other than the booked one, it reassigns the door.
 - **`CompleteOnDoorRelease`** (`dock-scheduling`): on `TrailerUndocked` naming an
@@ -247,6 +253,7 @@ those in. See [Occupancy across aggregates](#occupancy-across-aggregates).
 | `TrailerHeld` | `PlaceHold` succeeds | `com.warehouse.wms.yard-management.trailer.TrailerHeld` |
 | `TrailerHoldReleased` | `ReleaseHold` succeeds | `com.warehouse.wms.yard-management.trailer.TrailerHoldReleased` |
 | `TrailerDwellExceeded` | `DwellSweep` crosses a threshold | `com.warehouse.wms.yard-management.trailer.TrailerDwellExceeded` |
+| `TrailerDisplacementUnresolved` | `FlagDisplacement`: a closed or retired place holds a trailer that cannot be relocated (ADR 0022) | `com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved` |
 
 `RecordArrival`, `RecordSeal`, `BreakSeal` and `RecordLoadState` raise no event of
 their own in the model.

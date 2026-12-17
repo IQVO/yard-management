@@ -11,8 +11,8 @@ paths:
      placeholder: keep it verbatim, only substitute the per-repo values. -->
 # Cross-service integration events (Kafka)
 
-This service BOTH publishes and consumes. It publishes 23 event types: 13 to
-`warehouse.yard-management.events` (the integration topic) and all 23 to
+This service BOTH publishes and consumes. It publishes 24 event types: 14 to
+`warehouse.yard-management.events` (the integration topic) and all 24 to
 `warehouse.yard-management.analytics` (consumed only by this service's own
 projector, ADR 0006), so 10 types are analytics-only. It consumes
 `warehouse.dock-scheduling.events` (including the carrier registry events,
@@ -73,7 +73,7 @@ their local copies live in `docs/adr/0003-consumed-contracts-and-local-copies.md
 
 ### Published types
 
-One row per published event, exact strings (ADR 0004 / `apis/asyncapi.yaml`): 23 types,
+One row per published event, exact strings (ADR 0004 / `apis/asyncapi.yaml`): 24 types,
 13 on the integration topic and 10 analytics-only.
 
 | `type` | topic(s) | `subject` | `dataschema` |
@@ -89,6 +89,7 @@ One row per published event, exact strings (ADR 0004 / `apis/asyncapi.yaml`): 23
 | `com.warehouse.wms.yard-management.trailer.TrailerDeparted` | `warehouse.yard-management.events` + `.analytics` | trailer id | `urn:warehouse:yard-management:events:TrailerDeparted:v1` |
 | `com.warehouse.wms.yard-management.trailer.SealExceptionRaised` | `warehouse.yard-management.events` + `.analytics` | trailer id | `urn:warehouse:yard-management:events:SealExceptionRaised:v1` |
 | `com.warehouse.wms.yard-management.trailer.TrailerDwellExceeded` | `warehouse.yard-management.events` + `.analytics` | trailer id | `urn:warehouse:yard-management:events:TrailerDwellExceeded:v1` |
+| `com.warehouse.wms.yard-management.trailer.TrailerDisplacementUnresolved` | `warehouse.yard-management.events` + `.analytics` | trailer id | `urn:warehouse:yard-management:events:TrailerDisplacementUnresolved:v1` |
 | `com.warehouse.wms.yard-management.trailer.TrailerHeld` | `warehouse.yard-management.analytics` only | trailer id | `urn:warehouse:yard-management:events:TrailerHeld:v1` |
 | `com.warehouse.wms.yard-management.trailer.TrailerHoldReleased` | `warehouse.yard-management.analytics` only | trailer id | `urn:warehouse:yard-management:events:TrailerHoldReleased:v1` |
 | `com.warehouse.wms.yard-management.trailer.TrailerSecured` | `warehouse.yard-management.events` + `.analytics` | trailer id | `urn:warehouse:yard-management:events:TrailerSecured:v1` |

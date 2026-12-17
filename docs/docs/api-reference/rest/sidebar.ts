@@ -306,6 +306,12 @@ const sidebar: SidebarsConfig = {
           label: "Run the lease-expiry sweep (ExpireLease)",
           className: "api-method post",
         },
+        {
+          type: "doc",
+          id: "api-reference/rest/sweep-door-closures",
+          label: "Run the door-closure sweep (DisplacedTrailerRelocation)",
+          className: "api-method post",
+        },
       ],
     },
     {

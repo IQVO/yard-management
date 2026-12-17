@@ -12,9 +12,9 @@ import (
 // and routes every message by Message.Topic (the topic-not-set-twice rule), so
 // the DLQ write needs no writer of its own.
 const (
-	// TopicEvents carries the thirteen integration types of ADR 0004 (ADR 0010 added DoorWorkCompleted and TrailerDeparted, ADR 0013 TrailerSecured and TrailerSecuringReleased, ADR 0015 InspectionCompleted and InspectionFailed).
+	// TopicEvents carries the fourteen integration types of ADR 0004 (ADR 0010 added DoorWorkCompleted and TrailerDeparted, ADR 0013 TrailerSecured and TrailerSecuringReleased, ADR 0015 InspectionCompleted and InspectionFailed, ADR 0022 TrailerDisplacementUnresolved).
 	TopicEvents = "warehouse.yard-management.events"
-	// TopicAnalytics carries EVERY published type: the thirteen integration
+	// TopicAnalytics carries EVERY published type: the fourteen integration
 	// types mirrored (same id, type, subject and byte-identical data, only
 	// the dataschema stream segment differs) plus the ten analytics-only
 	// types, which go nowhere else.
@@ -44,6 +44,7 @@ var published = map[string]map[string]bool{
 		"TrailerDocked": true, "TrailerUndocked": true, "SealExceptionRaised": true, "TrailerDwellExceeded": true,
 		"TrailerParked": false, "DoorWorkStarted": false, "DoorWorkCompleted": true, "TrailerDeparted": true,
 		"TrailerHeld": false, "TrailerHoldReleased": false, "TrailerSecured": true, "TrailerSecuringReleased": true,
+		"TrailerDisplacementUnresolved": true,
 	},
 	outbox.AggregMove: {
 		"YardMoveRequested": false, "YardMoveClaimed": false, "YardMoveLeaseExpired": false,
