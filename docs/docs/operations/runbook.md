@@ -93,7 +93,7 @@ yard-management on k3s"); the image was pinned by commit `c42c475`. Read from
 | Kong routes | The values declare `/api/yard-management` (prefix stripped), `/api/mcp/yard-management` (to `/mcp`) and `/api/yard-management/reports` (to `/reports`). Only the first exists in the cluster (`kubectl get httproute -A`, 2026-11-10): the MCP and reports routes render with their components, which are off. |
 | Observability | One dashboard and six alert rules: see [Observability](/docs/operations/observability#dashboards-and-alerts). |
 | CI | `warehouse-infra` lints the chart and runs its selector check for this service. |
-| Kafka topics | `docs/kafka-topics-yard-dock.md` in `warehouse-infra` says the yard-domain topics must be pre-created, idempotently, **before the first sync** (`scripts/tf.sh app yard-management apply`): a kafka-go group consumer started before its topic exists is never handed the partition. Whether the topics were pre-created, and what they hold now, was not checked (a listing needs `kubectl exec`); the api log of 2026-11-10 names partitions of `warehouse.dock-scheduling.events`, `warehouse.inbound-receiving.events` and `warehouse.facility.events`, so the broker answered for them. Topics: `warehouse.yard-management.events`, `warehouse.yard-management.analytics`, `warehouse.dock-scheduling.events`, `warehouse.dock-scheduling.analytics`, `warehouse.facility.events`, `warehouse.inbound-receiving.events`, `warehouse.process-path-management.events`. |
+| Kafka topics | `docs/kafka-topics-yard-dock.md` in `warehouse-infra` says the yard-domain topics were pre-created, idempotently, before the first sync (`scripts/tf.sh app yard-management apply`) because a kafka-go group consumer that joined before its topic existed was never handed the partition. Since [ADR 0023](/docs/adr/0023-consumer-groups-wait-for-their-topics-before-joining) every consumer waits for its topic before joining its group, so pre-creating the consumed topics is no longer required (and no restart is needed after a fresh cluster). Whether the topics were pre-created, and what they hold now, was not checked (a listing needs `kubectl exec`); the api log of 2026-11-10 names partitions of `warehouse.dock-scheduling.events`, `warehouse.inbound-receiving.events` and `warehouse.facility.events`, so the broker answered for them. Topics: `warehouse.yard-management.events`, `warehouse.yard-management.analytics`, `warehouse.dock-scheduling.events`, `warehouse.dock-scheduling.analytics`, `warehouse.facility.events`, `warehouse.inbound-receiving.events`, `warehouse.process-path-management.events`. |
 | Cluster | Applied: Argo application Synced and Healthy, api and relay pods Ready (see [What runs on the k3s cluster](#what-runs-on-the-k3s-cluster)). Every integration edge except `outbound-shipping` and the own projector has both ends running (see [Integration](/docs/ecosystem/integration#edge-status)). |
 
 The ADR bodies in `docs/adr/` are not edited by this status update: any sentence in
@@ -185,8 +185,8 @@ wrapped in a bounded retry (6 attempts, doubling from 500 ms).
 
 | Topic | Direction | Group / writer | Notes |
 | --- | --- | --- | --- |
-| `warehouse.yard-management.events` | produced | relay | thirteen integration types, key = aggregate id, 8 partitions |
-| `warehouse.yard-management.analytics` | produced | relay | the same thirteen types (same id) plus ten analytics-only types |
+| `warehouse.yard-management.events` | produced | relay | fourteen integration types, key = aggregate id, 8 partitions |
+| `warehouse.yard-management.analytics` | produced | relay | the same fourteen types (same id) plus ten analytics-only types |
 | `warehouse.yard-management.events.dlq` | produced | relay | rows the encoder can never encode, verbatim, header `dlq-reason` |
 | `warehouse.dock-scheduling.events` | consumed | `DOCK_SCHEDULING_CONSUMER_GROUP` (api) | appointments, door closures, carriers |
 | `warehouse.facility.events` | consumed | `FACILITY_CONSUMER_GROUP` (api) | zones, location slots |
@@ -262,6 +262,28 @@ kept). To run one by hand:
 ```text
 curl -X POST http://<api-host>/dwell-sweeps -H 'Content-Type: application/json' -d '{}'
 curl -X POST http://<api-host>/dwell-sweeps -H 'Content-Type: application/json' -d '{"siteId":"WH1"}'
+```
+
+### Door-closure sweep and displaced trailers (ADR 0022)
+
+`POST /door-closure-sweeps` has no CronJob yet (a follow-up after the release): call it by hand or from an
+external scheduler. One pass relocates the trailer at every door whose closure has started and at every retired spot
+or door (also after a supervisor cancelled its relocation), and tries again every
+trailer flagged by `TrailerDisplacementUnresolved` whose door is still closed or whose spot or door is still retired
+(once a spot frees, the door work ends or the securing is released, it gets its move; it is never flagged twice for
+the same stay). A trailer is flagged when no compatible spot is free, when its door work is in progress or it is still
+secured, and when the domain refuses its relocation request (the refusal is in the event's `detail`); every flag is
+taken again by the next pass. A flag is the supervisor's work item and `POST /moves` the escape hatch: when the sweep
+cannot help (no compatible spot on site), the
+supervisor sends the trailer elsewhere with `POST /moves` (`{"trailerId": ..., "to": {"kind": "SPOT", "code": ...}}`),
+or cancels an unwanted relocation with `POST /moves/{moveId}/cancellations` (while the door stays closed or the slot
+retired, the next pass requests a new one: to keep the trailer elsewhere, use `POST /moves`). A trailer row that cannot be read at
+all is logged at INFO with its `location_code` (consumer: `displaced trailer not relocated now`; sweep: `door-closure
+sweep could not handle a place`, also in the joined error) and is not flagged. A race on the relocation (another
+writer's open move or reservation) redelivers the closure or retirement event; the retry commits it.
+
+```text
+curl -X POST http://<api-host>/door-closure-sweeps
 ```
 
 ## Routine procedures

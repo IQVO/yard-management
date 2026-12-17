@@ -195,7 +195,7 @@ func TestYardPolicyIsVersionedByETag(t *testing.T) {
 func TestSweepsNeedNoKeyAndReportsKeepTheirShape(t *testing.T) {
 	g := newRig(t)
 	g.seedSite()
-	for _, path := range []string{"/dwell-sweeps", "/move-lease-sweeps"} {
+	for _, path := range []string{"/dwell-sweeps", "/move-lease-sweeps", "/door-closure-sweeps"} {
 		r := g.mustCode(g.do("POST", path, nil), http.StatusOK).JSON()
 		if r["count"] != float64(0) || r["sweptAt"] == nil {
 			t.Fatalf("%s: %v", path, r)

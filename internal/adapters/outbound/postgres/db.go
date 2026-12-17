@@ -88,10 +88,10 @@ func (u *UnitOfWork) Do(ctx context.Context, fn func(ctx context.Context) error)
 	defer func() { _ = tx.Rollback(context.WithoutCancel(ctx)) }()
 
 	if err := fn(pgtx.With(ctx, tx)); err != nil {
-		return err
+		return ConflictAs(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return fmt.Errorf("commit unit of work: %w", err)
+		return ConflictAs(fmt.Errorf("commit unit of work: %w", err))
 	}
 	return nil
 }
@@ -210,4 +210,15 @@ func (w *whereBuilder) clause() string {
 func (w *whereBuilder) limit(n int) string {
 	w.args = append(w.args, n)
 	return "$" + strconv.Itoa(len(w.args))
+}
+
+// ConflictAs marks a deadlock (SQLSTATE 40P01) or a serialization failure
+// (40001) as ports.ErrTransactionConflict, keeping the driver error in the
+// chain; any other error is returned unchanged.
+func ConflictAs(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && (pgErr.Code == "40P01" || pgErr.Code == "40001") {
+		return fmt.Errorf("%w: %w", ports.ErrTransactionConflict, err)
+	}
+	return err
 }

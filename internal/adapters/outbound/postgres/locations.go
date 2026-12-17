@@ -85,8 +85,23 @@ func (l *Locations) Get(ctx context.Context, code string) (views.LocationInfo, b
 
 // ListBySite implements ports.Locations: the active slots of the site by code.
 func (l *Locations) ListBySite(ctx context.Context, siteID string) ([]views.LocationInfo, error) {
-	rows, err := queryFor(ctx, l.pool).Query(ctx, `
+	return l.query(ctx, `
 		SELECT `+locationColumns+` FROM locations WHERE site_code = $1 AND active ORDER BY location_code`, siteID)
+}
+
+// RetiredOccupied implements ports.Locations: the decommissioned slots a
+// PARKED or DOCKED trailer still stands at, by code after the cursor, through
+// the partial index on the trailers' location.
+func (l *Locations) RetiredOccupied(ctx context.Context, after string, limit int) ([]views.LocationInfo, error) {
+	return l.query(ctx, `
+		SELECT `+locationColumns+` FROM locations
+		WHERE NOT active AND location_code > $1 AND EXISTS (
+			SELECT 1 FROM trailers t WHERE t.location_code = locations.location_code AND t.state IN ('PARKED', 'DOCKED'))
+		ORDER BY location_code LIMIT $2`, after, limit)
+}
+
+func (l *Locations) query(ctx context.Context, sql string, args ...any) ([]views.LocationInfo, error) {
+	rows, err := queryFor(ctx, l.pool).Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list locations: %w", err)
 	}

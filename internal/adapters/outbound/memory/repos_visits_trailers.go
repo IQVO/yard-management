@@ -199,6 +199,15 @@ func restoreAll(rows []trailer.Snapshot, limit int) ([]*trailer.Trailer, error) 
 	return out, nil
 }
 
+// ListDisplaced implements ports.TrailerRepo.
+func (r *Trailers) ListDisplaced(_ context.Context, after string, limit int) ([]*trailer.Trailer, error) {
+	rows, _ := r.filtered(func(s trailer.Snapshot) bool {
+		return s.State != trailer.Departed && !s.DisplacedAt.IsZero() && s.ID > after
+	})
+	sort.Slice(rows, func(i, j int) bool { return rows[i].ID < rows[j].ID })
+	return restoreAll(rows, limit)
+}
+
 // ListOnSite implements ports.TrailerRepo.
 func (r *Trailers) ListOnSite(_ context.Context, siteID string) ([]*trailer.Trailer, error) {
 	rows, _ := r.filtered(func(s trailer.Snapshot) bool {

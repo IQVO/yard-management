@@ -203,6 +203,16 @@ func goldenCases() []goldenCase {
 			data: `{"trailer_id":"trl-2","site_id":"WH1","kind":"DRY_VAN","dwell_minutes":300,"threshold_minutes":240,"location_code":"WH1-P1"}`,
 		},
 		{
+			name: "TrailerDisplacementUnresolved", integration: true, subject: "trl-1",
+			event: trailer.TrailerDisplacementUnresolved{
+				Header: hdr("trailer", "TrailerDisplacementUnresolved", "trl-1", at(18, 20)), TrailerID: "trl-1", SiteID: "WH1", VisitID: shared.Str("vis-1"),
+				LocationKind: shared.Door, LocationCode: "WH1-D1", Reason: trailer.DoorClosed, DoorWork: shared.Str("IN_PROGRESS"),
+				Detail: "door work is in progress", FlaggedAt: stamp(18, 20), Version: 9,
+			},
+			data: `{"trailer_id":"trl-1","site_id":"WH1","visit_id":"vis-1","location_kind":"DOOR","location_code":"WH1-D1","reason":"DOOR_CLOSED",` +
+				`"door_work":"IN_PROGRESS","detail":"door work is in progress","flagged_at":"2026-11-05T18:20:00Z","version":9}`,
+		},
+		{
 			name: "YardMoveRequested", subject: "mv-1",
 			event: yardmove.YardMoveRequested{
 				Header: hdr("yardmove", "YardMoveRequested", "mv-1", at(14, 12)), MoveID: "mv-1", SiteID: "WH1", TrailerID: "trl-1",
@@ -452,8 +462,8 @@ func TestGoldenCasesCoverTheWholeCatalogue(t *testing.T) {
 		}
 	}
 	total, integration := outboundkafka.PublishedCount()
-	if total != 23 || integration != 13 {
-		t.Fatalf("the catalogue holds %d types (%d integration), ADR 0004 + 0010 + 0013 + 0015 say 23 (13)", total, integration)
+	if total != 24 || integration != 14 {
+		t.Fatalf("the catalogue holds %d types (%d integration), ADR 0004 + 0010 + 0013 + 0015 + 0022 say 24 (14)", total, integration)
 	}
 	if len(covered) != total {
 		t.Errorf("golden cases cover %d of %d published types", len(covered), total)
@@ -462,7 +472,7 @@ func TestGoldenCasesCoverTheWholeCatalogue(t *testing.T) {
 		"yardvisit.VisitCheckedIn", "yardvisit.VisitRejected", "trailer.TrailerDocked", "trailer.TrailerUndocked",
 		"trailer.SealExceptionRaised", "trailer.TrailerDwellExceeded", "yardcheck.YardCheckClosed",
 		"trailer.DoorWorkCompleted", "trailer.TrailerDeparted", "trailer.TrailerSecured", "trailer.TrailerSecuringReleased",
-		"inspection.InspectionCompleted", "inspection.InspectionFailed",
+		"inspection.InspectionCompleted", "inspection.InspectionFailed", "trailer.TrailerDisplacementUnresolved",
 	}
 	for _, name := range wantIntegration {
 		parts := strings.SplitN(name, ".", 2)

@@ -16,7 +16,44 @@ func Closures(t *testing.T, newStore NewStore) {
 		"a closure closes the door from its start to before its end": closuresCaseAClosureClosesTheDoorFromItsStartToBeforeItsEnd,
 		"a lifted closure no longer closes the door":                 closuresCaseALiftedClosureNoLongerClosesTheDoor,
 		"lifting an unseen closure leaves a marker":                  closuresCaseLiftingAnUnseenClosureLeavesAMarker,
+		"effective doors are the closed ones, by code, paged":        closuresCaseEffectiveDoorsAreTheClosedOnesByCodePaged,
 	})
+}
+
+// closuresCaseEffectiveDoorsAreTheClosedOnesByCodePaged: EffectiveDoors lists
+// each door under a not-lifted closure at the instant once, by code, after the
+// cursor, at most limit of them.
+func closuresCaseEffectiveDoorsAreTheClosedOnesByCodePaged(t *testing.T, s Store) {
+	must(t, s.ClosureFeed.Schedule(bg, closure)) // WH1-D1, T0 .. T0+1h
+	second := closure
+	second.ID, second.DoorCode = "clo-2", "WH1-D3"
+	must(t, s.ClosureFeed.Schedule(bg, second))
+	twice := closure
+	twice.ID = "clo-3"
+	must(t, s.ClosureFeed.Schedule(bg, twice))
+	lifted := closure
+	lifted.ID, lifted.DoorCode = "clo-4", "WH1-D2"
+	must(t, s.ClosureFeed.Schedule(bg, lifted))
+	must(t, s.ClosureFeed.Lift(bg, "clo-4"))
+	later := closure
+	later.ID, later.DoorCode, later.From, later.To = "clo-5", "WH1-D0", T0.Add(time.Hour), T0.Add(2*time.Hour)
+	must(t, s.ClosureFeed.Schedule(bg, later))
+
+	got, err := s.Closures.EffectiveDoors(bg, T0, "", 10)
+	must(t, err)
+	if !reflect.DeepEqual(got, []string{"WH1-D1", "WH1-D3"}) {
+		t.Fatalf("effective doors at T0 = %v", got)
+	}
+	page, err := s.Closures.EffectiveDoors(bg, T0, "", 1)
+	must(t, err)
+	rest, err := s.Closures.EffectiveDoors(bg, T0, "WH1-D1", 1)
+	must(t, err)
+	if !reflect.DeepEqual(page, []string{"WH1-D1"}) || !reflect.DeepEqual(rest, []string{"WH1-D3"}) {
+		t.Fatalf("pages %v %v", page, rest)
+	}
+	if got, _ := s.Closures.EffectiveDoors(bg, T0.Add(time.Hour), "", 10); !reflect.DeepEqual(got, []string{"WH1-D0"}) {
+		t.Fatalf("at the end of one and the start of the other: %v", got)
+	}
 }
 
 // Asns runs the AsnContentView contract.
