@@ -1,4 +1,52 @@
 {{- if and .Values.mcp.enabled .Values.mcp.route.enabled -}}
+{{- $type := .Values.mcp.route.type | default "HTTPRoute" -}}
+{{- if not (has $type (list "HTTPRoute" "MCPRoute")) -}}
+{{- fail (printf "mcp.route.type must be HTTPRoute or MCPRoute, got %q" $type) -}}
+{{- end -}}
+{{- if eq $type "MCPRoute" -}}
+{{- /*
+Edge exposure by authority (warehouse-infra ADR 0019): the public route is an Envoy AI Gateway MCPRoute whose
+toolSelector.include is the tools the capability graph marks as needing no confirmation. The allowlist comes from
+warehouse-infra (its pinned copy of agent-edge-policy.json), never from a hand-written chart value.
+
+Fail closed: an MCPRoute without an allowlist could expose every tool (an empty include is "no filter" to a selector),
+so the chart refuses to render one. A server with nothing to expose gets no public route at all (mcp.route.enabled=false).
+The route only takes effect on a Gateway that carries a GatewayConfig (the external processor does the filtering);
+warehouse-infra checks that before it sets this type.
+
+No timeouts here: MCPRoute has no per-rule timeout; the SSE stream is not cut by a route timer. NO auth, as everywhere.
+*/ -}}
+{{- $include := (.Values.mcp.route.toolSelector | default dict).include | default list -}}
+{{- if not $include -}}
+{{- fail "mcp.route.type=MCPRoute needs mcp.route.toolSelector.include (the edge allowlist); an empty list would not filter" -}}
+{{- end }}
+apiVersion: aigateway.envoyproxy.io/v1alpha1
+kind: MCPRoute
+metadata:
+  name: {{ include "yard-management.mcpFullname" . }}
+  labels:
+    {{- include "yard-management.labels" . | nindent 4 }}
+    app.kubernetes.io/component: mcp
+spec:
+  path: {{ .Values.mcp.route.path | quote }}
+  parentRefs:
+    {{- range .Values.mcp.route.parentRefs }}
+    - name: {{ .name }}
+      namespace: {{ .namespace }}
+      {{- if .sectionName }}
+      sectionName: {{ .sectionName }}
+      {{- end }}
+    {{- end }}
+  backendRefs:
+    - name: {{ include "yard-management.mcpFullname" . }}
+      port: {{ .Values.mcp.service.port }}
+      path: /mcp
+      toolSelector:
+        include:
+          {{- range $include }}
+          - {{ . | quote }}
+          {{- end }}
+{{- else -}}
 {{- /*
 MCP exposure through the Agent Router (Envoy Gateway), NOT Kong (warehouse-infra
 ADR 0015): the parentRefs value targets the shared `agent-router` Gateway. Kong
@@ -53,4 +101,5 @@ spec:
       backendRefs:
         - name: {{ include "yard-management.mcpFullname" . }}
           port: {{ .Values.mcp.service.port }}
+{{- end }}
 {{- end }}

@@ -146,6 +146,9 @@ a rescheduled pod resumes from its committed offsets.
 Edge exposure is chart-owned: `gatewayApi.enabled` renders the Kong HTTPRoute
 for the REST API, `mcp.route` exposes MCP at `/api/mcp/yard-management`,
 `analytics.reports.route` exposes the reports at `/api/yard-management/reports`.
+`mcp.route.type` is `HTTPRoute` (default: the whole tool surface is public) or `MCPRoute` (an Envoy AI Gateway route that
+exposes only `mcp.route.toolSelector.include`, warehouse-infra ADR 0019). warehouse-infra sets the type and the list from its
+pinned edge policy; the chart refuses an `MCPRoute` with an empty list. It only filters on a Gateway that carries a GatewayConfig.
 No Kong auth plugin exists (REST, MCP and reports are unauthenticated
 fleet-wide; the boundary is the cluster).
 
