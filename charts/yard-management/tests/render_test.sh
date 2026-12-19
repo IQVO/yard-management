@@ -202,6 +202,32 @@ grep -A4 'name: DATABASE_URL$' <<<"$mcp_dep" | grep -q 'secretKeyRef:' || fail "
 grep -q 'command: \["/app/mcp"\]' <<<"$mcp_dep" || fail "the mcp Deployment must run /app/mcp"
 if helm template "$release" "$chart_dir" "${base[@]}" | grep -q 'app.kubernetes.io/component: mcp'; then fail "an mcp resource rendered with default values"; fi
 
+# --- mcp route type (warehouse-infra ADR 0019) -----------------------------------------------
+mcp_route_args=(--set mcp.enabled=true --set mcp.route.enabled=true --set mcp.route.parentRefs[0].name=agent-router
+  --set mcp.route.parentRefs[0].namespace=envoy-gateway-system --set mcp.route.parentRefs[0].sectionName=http
+  --show-only templates/mcp-route.yaml)
+http_route="$(helm template "$release" "$chart_dir" "${base[@]}" "${mcp_route_args[@]}")"
+grep -q '^kind: HTTPRoute$' <<<"$http_route" || fail "the default mcp route type must stay HTTPRoute"
+if grep -q 'aigateway.envoyproxy.io' <<<"$http_route"; then fail "the default mcp route must not render an AI gateway object"; fi
+mcp_route="$(helm template "$release" "$chart_dir" "${base[@]}" "${mcp_route_args[@]}" --set mcp.route.type=MCPRoute \
+  --set 'mcp.route.toolSelector.include={get_visit,list_visits}')"
+grep -q '^kind: MCPRoute$' <<<"$mcp_route" || fail "mcp.route.type=MCPRoute must render an MCPRoute"
+grep -q '^apiVersion: aigateway.envoyproxy.io/v1alpha1$' <<<"$mcp_route" || fail "the MCPRoute must be aigateway.envoyproxy.io/v1alpha1"
+grep -q 'path: "/api/mcp/yard-management"' <<<"$mcp_route" || fail "the MCPRoute must keep the public path /api/mcp/yard-management"
+grep -q 'path: /mcp$' <<<"$mcp_route" || fail "the MCPRoute backend path must be /mcp"
+grep -q '^          - "get_visit"$' <<<"$mcp_route" && grep -q '^          - "list_visits"$' <<<"$mcp_route" \
+  || fail "the MCPRoute must carry the include list verbatim"
+if grep -q '^kind: HTTPRoute$' <<<"$mcp_route"; then fail "an MCPRoute must replace the HTTPRoute for the same path, not sit beside it"; fi
+# Fail closed: no allowlist, no route (an empty include would not filter).
+if err="$(helm template "$release" "$chart_dir" "${base[@]}" "${mcp_route_args[@]}" --set mcp.route.type=MCPRoute 2>&1)"; then
+  fail "an MCPRoute without an include list must not render"
+fi
+grep -qF 'toolSelector.include' <<<"$err" || fail "the refusal for an empty allowlist must name toolSelector.include: $err"
+if err="$(helm template "$release" "$chart_dir" "${base[@]}" "${mcp_route_args[@]}" --set mcp.route.type=Nope 2>&1)"; then
+  fail "an unknown mcp.route.type must not render"
+fi
+grep -qF 'HTTPRoute or MCPRoute' <<<"$err" || fail "the refusal for an unknown route type must name the allowed values: $err"
+
 # --- a2a -------------------------------------------------------------------------------
 a2a_dep="$(helm template "$release" "$chart_dir" "${base[@]}" --set a2a.enabled=true --show-only templates/a2a-deployment.yaml)"
 grep -A4 'name: DATABASE_URL$' <<<"$a2a_dep" | grep -q 'secretKeyRef:' || fail "the a2a DATABASE_URL must come from a Secret"
