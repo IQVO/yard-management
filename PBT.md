@@ -48,9 +48,42 @@
 | `TestTrailerDepartedIsTerminalProp` | `internal/domain/trailer` | TestTrailerDepartedIsTerminalProp: once DEPARTED, no movement or door command is accepted. |
 | `TestTrailerDwellProp` | `internal/domain/trailer` | TestTrailerDwellProp: the dwell is the whole minutes since arrival, never negative, and the dwell alert is raised at most once and only at or past the threshold. |
 
+## Model-based coverage
+
+Every package under `internal/domain/*` and the application service, sorted into the classes of the fleet rule
+(A stateful aggregate -> model-based test; B pure policy/value -> Hughes properties; C projection -> replay;
+D untrusted decoder -> fuzz; E nothing to test). Each model test has an independent model (maps, counters, the
+state enum), one action per command including commands that are illegal in the current state (asserted with
+`errors.Is` and "state and pending events unchanged"), postconditions on every return value, error and event
+(the expected event struct is built from the model and compared whole), an invariant action with
+`Restore(Snapshot(x)) == x`, and a `...PropCoverage` twin that fails unless every action, every outcome and every
+non-initial state was reached at rapid's default 100 checks (the count gremlins runs; each was looped 200-1000x).
+
+| Package | Class | Model / properties | Notes |
+|---|---|---|---|
+| `internal/domain/trailer` | A (Trailer) | `TestTrailerLifecycleModelProp` (+`Coverage`), upgraded from wave 1 | 18 actions: arrive (unknown slot, occupied, ADR 0014 spot rules, closed door, dock flow, hold), start moving, return to origin, depart, secure / release (ADR 0013), door work, load, hold / release, seal record / break / gate check (ADR 0012), classify, dwell sweep, displacement flag (ADR 0022), plus `advance`. The model tracks the seal state itself (wave 1 read it from the aggregate) and the version exactly. Explicit 5-80 step loop with a weighted menu and an `advance` action that runs the real next happy-path command: with 18 uniform actions `t.Repeat` reached DONE door work and DEPARTED in only part of the runs. |
+| `internal/domain/yardmove` | A (YardMove) | `TestMoveLeaseModelProp` (+`Coverage`), upgraded from wave 1; `TestBandForMinutesProp`, `TestBandForMinutesBoundariesProp` | Added the `request` command (validation table), `errors.Is` on every refusal (wave 1 only checked accepted/refused), whole-event postconditions (holder, duration, actual location, cancel reason default), the lease end drawn at -1 s / 0 / +1 s, and an `advance` action. |
+| `internal/domain/yardvisit` | A (YardVisit) | `TestVisitModelProp` (+`Coverage`), `TestRestoreRefusesEveryBrokenRuleProp` | New. Check-in (party, purpose/trailers, carrier flag, appointment rules in the documented order), rejection, check-out (blank/repeated trailer, not released, seal on an outbound visit, on-site minutes at -5..600 min), `advance` (a well-formed check-in). The restore property breaks one documented rule of a reachable snapshot at a time. |
+| `internal/domain/yardcheck` | A (YardCheck) + B (`Reconcile`) | `TestYardCheckModelProp` (+`Coverage`); wave 1 `TestReconcileProp`, `TestReconcilePerfectSightingProp` | New. Open, observe (blank, overlong, NUL, twice), close (once), `advance` (a perfect walk). The close event must carry exactly the reconciliation of the recorded walk; `Reconcile` keeps its definitional wave-1 properties. |
+| `internal/domain/yardpolicy` | A (YardPolicy) | `TestPolicyModelProp` (+`Coverage`), `TestDefaultRefusesABlankSiteProp` | New. Declare (every field and its refusal, unknown holding spot, inspection rules), `InspectionRules` look-up, `advance`; an accepted declaration must own its data (the caller's slices and map are mutated afterwards). |
+| `internal/domain/inspection` | A (Inspection) + B (Template, `Judge`) | `TestInspectionModelProp` (+`Coverage`), `TestJudgeLatestDecidesProp`, `TestTemplateRoundTripProp` | New. Open, record item (closed, unknown item, result, NOT_APPLICABLE allowance, note and evidence limits), complete (pending required, grade, outcome, both events, the most severe hold), `advance`. `Judge` against a reverse-scan oracle; templates restore to the same content. |
+| `internal/domain/shared` | B + D | `TestGateClassesProp`, `TestIsBlankProp` (new); wave 1 (`TestISO6346CheckDigitProp`, `TestSealClassOrderProp`, `TestParsersAcceptOnlyWhatTheyDefineProp`, `FuzzNewUnitNumber`, `FuzzValidateSCAC`, ...) | Value objects and parsers; nothing stateful. |
+| `internal/domain/standards` | B | `TestOfIsTotalAndHonestProp` | New. `Of`, `Events`, `VariantField` against a linear scan of the published table, for decided events, undecided variants and strangers. |
+| `internal/domain/yardplan` | B | wave 1 (`TestFindMissingCheckOutsProp`, `TestClockRemainingProp`, `TestDwellMinutesProp`, `TestFindUnseenOnBoardProp`) | Pure planning functions. |
+| `internal/application/usecases` | application | `TestYardServiceModelProp` (+`Coverage`) | New. Check-in (open plate, unit on site, full yard), move completion, check-out (drop / with trailer, not released), hold / release over the in-memory adapters; every published fact goes through the real outbox payload, Kafka encoder and CloudEvents decoder: type, subject, key and count (two messages for an integration fact, one for analytics-only) match the model. |
+| `internal/adapters/inbound/http` | application (idempotency) | `TestIdempotencyKeyModelProp` (+`Coverage`) | New. The Idempotency-Key guard lives in the inbound adapters here, not in the use cases, so its model test drives the real router + middleware + use cases: a replay of an answered key is byte-identical, marked `Idempotency-Replayed: true` and publishes nothing; a reused key is 409 `idempotency-key-reused`; a missing or malformed key is 400 before anything runs. |
+
+No class C package exists under `internal/domain` (the projector lives in `internal/analytics` and is covered by
+the integration tests), and no class E package.
+
+Hand mutation: 33 deliberate breaks of the code under test (at least one per new property: guards, defaults,
+event fields, aliasing, the hold severity order, a catalogue entry, the replay header, the fingerprint check) were
+each caught and shrunk by the named property at 1000 checks, then reverted (`go test -overlay`; the tree was never
+edited).
+
 ## Not covered, and why
 
-- Aggregates and consumers not listed above have example and BDD tests only; they are the next targets.
+- Every aggregate now has a model-based test (above). The Kafka consumers keep their wave-1 fuzz targets.
 - Projector replay and database-backed behaviour: integration tests (testcontainers) cover them.
 
 ## Findings
@@ -58,3 +91,6 @@
 - Fixed (kit): decodeStrict (a2a) and decodeJSON (http) used dec.More() to reject trailing data; it is false before a closing bracket, so a body such as {}} was accepted. The second token must now be io.EOF (pure bug fix; also covers decodeOptionalJSON).
 - Observation: no retryable error is reachable in the Kafka consumers with never-failing fakes; with a dead-letter writer wired every refusal of the dock-scheduling, facility, inbound-receiving and analytics consumers is a poison marker (nil otherwise), so FuzzConsumers... allows exactly nil or the poison marker and no other error.
 - Observation: no behaviour contract was changed. Mutation check: 25 deliberate breaks of the code under test (guards, orderings, limits, check digits, cursor, fingerprint) were each caught by a property or fuzz target; two weak first drafts (RecordSealWith without class arguments, the page limit boundary) were strengthened until they failed.
+- Observation (wave 2): `Visit.CheckOut`, `Check.Close` and `Move.Complete` accept the zero instant and then hold a CHECKED_OUT / CLOSED / COMPLETED state whose `Snapshot` `Restore` refuses (it requires the departure, closing or completion time). Unreachable through the use cases, which always pass `Clock.Now()`; the model tests never draw a zero instant for these commands. Not changed: adding a validation error is a visible change of the domain API.
+- Observation / open decision (wave 2): a trailer on hold is `ReleasedForDeparture` and `Trailer.Depart` does not look at the hold, so a held trailer (DAMAGED, SECURITY, SEAL_BROKEN) leaves with its visit at check-out. Y-2 names only "no open move, PARKED or DOCKED with door work DONE"; whether a hold blocks departure is the owner's call. The model tests pin today's behaviour.
+- Observation (wave 2): `.gremlins.yaml` quoted its thresholds (`"90"`, `"65"`), which gremlins v0.6.0 reads as 0, so the mutation gate never failed. They are plain numbers now (same values); every domain package passes them (MUTATION.md).
