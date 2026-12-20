@@ -93,9 +93,22 @@ a "bites" test proving it fails on a bad fixture.
 efficacy `90` and mutant coverage `65` as a blocking floor, measured per domain
 package. `make mutation` runs gremlins once per `internal/domain/*` package (a
 new package is picked up by the wildcard); `make mutation-full` runs the
-exhaustive pass on `./internal/domain`. The file records the last measurement
-per package (shared, trailer, yardmove, yardvisit at 100 % efficacy; yardcheck
-94.74 %, yardpolicy 100 %).
+exhaustive pass on `./internal/domain`. The CI `mutation-fast` job runs the same
+loop (the Makefile's `MUTATION_FAST_PKGS`). `.gremlins.yaml` and `MUTATION.md`
+record the last measurement per package.
+
+## Model-based tests
+
+`PBT.md` (section "Model-based coverage") classifies every domain package and
+lists its property tests, following the fleet rule
+`.claude/rules/fleet/property-and-fuzz-testing.md`. The model-based rapid tests
+(`TestTrailerLifecycleModelProp`, `TestVisitModelProp`, `TestMoveLeaseModelProp`,
+`TestYardCheckModelProp`, `TestInspectionModelProp`, `TestPolicyModelProp`,
+`TestIdempotencyKeyModelProp`, `TestYardServiceModelProp`) each run random
+command sequences against an independent model and check every return, error,
+event and invariant, with a `...Coverage` twin that fails when an action never
+ran; they are what `mutation-fast` measures. `make prop` runs every property
+test at 1000 checks per property (only the packages that import rapid).
 
 ## Make targets
 
@@ -108,7 +121,7 @@ per package (shared, trailer, yardmove, yardvisit at 100 % efficacy; yardcheck
 | `make integration` | `go test -tags=integration ./... -race -count=1` (Docker; not in `check`) |
 | `make bdd` | `go test ./... -run TestFeatures -v` |
 | `make arch-test` | the fitness tests |
-| `make mutation` / `make mutation-full` | gremlins fast subset / exhaustive |
+| `make mutation` / `make mutation-full` | gremlins once per domain package / exhaustive |
 | `make vuln` | `govulncheck ./...` |
 | `make lint`, `make vet`, `make fmt`, `make fmt-check`, `make build` | as named |
 | `make check-fast`, `make guide-lint`, `make harness-test` | agent-harness helpers (`scripts/harness`) |
