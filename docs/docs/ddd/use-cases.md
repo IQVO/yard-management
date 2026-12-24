@@ -30,6 +30,7 @@ repositories and views and raise nothing.
 | DwellSweep | `SweepDwell` (`checks_policy.go`) | `POST /dwell-sweeps` (CronJob) |
 | RequestMove, ClaimNextMove, CompleteMove, CancelMove | `RequestMove`, `ClaimNextMove`, `CompleteMove`, `CancelMove` (`moves.go`) | `POST /moves`, `/moves/claims`, `/moves/{moveId}/completions`, `/moves/{moveId}/cancellations` |
 | ExpireLease | `SweepMoveLeases` (`moves.go`) | `POST /move-lease-sweeps` (CronJob) |
+| DisplacedTrailerRelocation | `SweepDoorClosures` (`displacement.go`); also inside `ScheduleClosure` and `DecommissionSlot` | `POST /door-closure-sweeps` (ADR 0022); the Kafka consumers |
 | OpenYardCheck, RecordObservation, CloseYardCheck | `OpenYardCheck`, `RecordObservation`, `CloseYardCheck` (`checks_policy.go`) | `POST /yard-checks`, `…/observations`, `…/closures` |
 | DeclareYardPolicy | `DeclareYardPolicy` (`checks_policy.go`) | `PUT /sites/{siteId}/yard-policy` |
 | ClassifyTrailer | `ClassifyTrailer` (`doors.go`) | `POST /trailers/{trailerId}/classifications` |
@@ -629,6 +630,30 @@ Source: `internal/application/usecases/*.go`, `internal/adapters/inbound/http/se
 - **Idempotency:** rerunning returns the same moves to `REQUESTED` only once.
 - **Settled gap:** the trailer goes back where `StartMoving` found it (`ReturnToOrigin`, decision Y-1); when that
   origin has since been taken it stays `IN_MOVE` and the move `REQUESTED` (assumption A16).
+
+### DisplacedTrailerRelocation
+
+- **Actor / trigger:** policy, ADR 0022: `DoorClosureScheduled` whose closure is effective now, facility-layout
+  `LocationSlotDecommissioned`, and the scheduler for closures that start later.
+- **Inbound adapter:** the dock-scheduling and facility-layout Kafka consumers (`ScheduleClosure`,
+  `DecommissionSlot`); REST `POST /door-closure-sweeps` (`SweepDoorClosures`).
+- **Preconditions:** a `PARKED` or `DOCKED` trailer stands at the closed door or the retired spot/door.
+- **Main flow:**
+  1. A trailer with an open move is left alone (it is already leaving).
+  2. Door work `IN_PROGRESS`, or still secured at the door: flag (step 5).
+  3. Pick the first free spot `firstFreeSpot` allows (parking zones, hazmat/reefer rules, holds, reservations).
+  4. Request a `HOSTLER` move to it: `FROM_DOOR` from a door, `RELOCATE` from a spot; the spot is reserved.
+  5. When no move can be requested, `FlagDisplacement` raises `TrailerDisplacementUnresolved` once per place.
+  6. The sweep reads the doors under an effective closure 100 at a time by code, one unit of work per door, and returns the count of trailers that got a move or a flag.
+
+| Error | HTTP | Problem `type` slug |
+| --- | --- | --- |
+| a door that changed since selection (concurrent modification, a move opened meanwhile, the spot taken) | — | skipped, next sweep |
+
+- **Events emitted:** `YardMoveRequested` (analytics only) or `TrailerDisplacementUnresolved` (integration).
+- **Idempotency:** the inbox for the consumed events; a second sweep requests no second move and raises no second flag.
+- **Follow-up:** the chart CronJob that calls `POST /door-closure-sweeps` ships after the release (like the other
+  sweeps, it runs only where `sweeps.enabled` is on).
 
 ## YardCheck
 

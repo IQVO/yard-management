@@ -59,15 +59,23 @@ type Factory struct {
 
 // NewFactory is the production Factory over kafka-go: readers under the given
 // group (offsets committed synchronously, after handling) and dead-letter
-// writers with acks=all. Reader errors that kafka-go would retry silently (a
-// missing topic, an unreachable broker) are logged at ERROR.
+// writers with acks=all. Every reader is a lazyReader: its first FetchMessage
+// waits for the consumed topic to exist (topic_wait.go, ADR 0023) and only
+// then builds the kafka-go reader, because the group join starts inside
+// kafkago.NewReader. Reader errors that kafka-go would retry silently (an
+// unreachable broker) are logged at ERROR.
 func NewFactory(brokers []string, logger *slog.Logger) Factory {
 	logger = defaultLogger(logger)
 	return Factory{
 		NewReader: func(topic, groupID string) Reader {
-			cfg := readerConfig(brokers, topic, groupID)
-			cfg.ErrorLogger = readerErrorLogger(logger, topic)
-			return kafkago.NewReader(cfg)
+			return &lazyReader{
+				wait: newTopicWait(brokers, topic, logger),
+				build: func() Reader {
+					cfg := readerConfig(brokers, topic, groupID)
+					cfg.ErrorLogger = readerErrorLogger(logger, topic)
+					return kafkago.NewReader(cfg)
+				},
+			}
 		},
 		NewDeadLetter: func(topic string) DeadLetterWriter { return newDLQWriter(brokers, topic) },
 	}
@@ -88,9 +96,10 @@ func NewFactory(brokers []string, logger *slog.Logger) Factory {
 // response must arrive within MaxWait or the read fails with "i/o timeout", so 500ms flooded the logs
 // with reader errors (hundreds a minute) as soon as the shared broker was a little slow.
 //
-// kafkago.NewReader does not dial the broker: the connection is opened by the
-// first FetchMessage inside the consumer's own goroutine, so a missing topic or
-// an unreachable broker never blocks process startup.
+// kafkago.NewReader starts the group join at construction, so the factory
+// builds it lazily, after the topic wait (ADR 0023): the first FetchMessage
+// inside the consumer's own goroutine waits for the topic, so a missing topic
+// or an unreachable broker never blocks process startup.
 func readerConfig(brokers []string, topic, groupID string) kafkago.ReaderConfig {
 	return kafkago.ReaderConfig{Brokers: brokers, Topic: topic, GroupID: groupID, StartOffset: kafkago.FirstOffset}
 }
@@ -107,7 +116,7 @@ func defaultLogger(logger *slog.Logger) *slog.Logger {
 // unreachable broker; surface every such retry as an ERROR log line.
 func readerErrorLogger(logger *slog.Logger, topic string) kafkago.LoggerFunc {
 	return func(format string, args ...any) {
-		logger.Error("kafka reader error; retrying", "topic", topic, "detail", fmt.Sprintf(format, args...))
+		logger.Error("kafka reader error; retrying", "topic", topic, "detail", sanitizeLog(fmt.Sprintf(format, args...)))
 	}
 }
 

@@ -3,7 +3,7 @@ id: tools
 title: MCP tools
 sidebar_label: MCP tools
 sidebar_position: 2
-description: "The yard-management MCP server: eight read tools, eight write tools, resources and the review_yard prompt, with inputs and annotations."
+description: "The yard-management MCP server: eleven read tools, three L2 recommendation tools, eleven write tools, resources and the review_yard prompt, with inputs and annotations."
 ---
 
 # MCP tools
@@ -23,16 +23,18 @@ server was not run while writing this page. `TestEveryMCPToolDeclaresAuthority`
 and `TestMCPWriteToolsAreAtLeastL3` keep the annotations and authority levels
 in the code consistent.
 
-The surface (the budget is twenty-one tools since ADR 0015): **ten read tools (L1)** and **eleven write tools (L3)**. Gate
-check-in and check-out, hostler claims and completions and door work are
-floor-client actions on REST and are deliberately **not** tools.
+The surface (the budget is twenty-five tools since ADR 0021): **eleven read tools (L1)**, **three recommendation tools (L2)**
+and **eleven write tools (L3)**. Gate check-in and check-out, hostler claims and completions and door work are
+floor-client actions on REST and are deliberately **not** tools. The four tools of
+[ADR 0021](/docs/adr/0021-agent-features-next-door-pickup-plan-gaps-time-on-site) (`recommend_next_door`,
+`propose_pickup_plan`, `list_gate_record_gaps`, `check_time_on_site`) are described on [Agent features](/docs/mcp/agent-features).
 
-Every tool declares `com.warehouse/authority` in its `_meta` (`L1` or `L3`) and
+Every tool declares `com.warehouse/authority` in its `_meta` (`L1`, `L2` or `L3`) and
 `openWorldHint: false`. Argument names are camelCase like the REST contract.
 
 ## Read tools (L1)
 
-All ten carry `readOnlyHint: true`, `idempotentHint: true`.
+All eleven carry `readOnlyHint: true`, `idempotentHint: true` (the L2 tools of ADR 0021 carry the same annotations).
 
 | Tool | Inputs | Answers |
 | --- | --- | --- |
@@ -46,9 +48,16 @@ All ten carry `readOnlyHint: true`, `idempotentHint: true`.
 | `get_yard_dwell_report` | `from`, `to` (required, RFC 3339, `to` after `from`, at most 92 days), `siteId` (optional) | per trailer kind: trailers, average and maximum dwell minutes, average driver wait; `lastEventAt`. **Rows are empty**: `cmd/mcp` does not wire the analytics reader (`mcpDeps` in `cmd/mcp/wire.go`). `invalid-report-range` for a bad window |
 | `get_inspection` | `inspectionId` (required) | one compliance inspection: gate, status, the template snapshot with each item's result, note and evidence references, condition grade, version. `inspection-not-found` |
 | `list_trailer_inspections` | `trailerId` (required), `limit`, `cursor` | the inspections of a trailer, newest first. `trailer-not-found` |
+| `check_time_on_site` | `visitId` (required), `claimedMinutes` (optional) | the recorded gate-in, gate-out or still-on-site of a visit, the minutes and the difference from a claimed figure ([Agent features](/docs/mcp/agent-features)). `visit-not-found`, `validation` |
 
 List tools page with `limit` (1 to 500, default 100) and the opaque
 `nextCursor` returned by the previous page.
+
+## Recommendation tools (L2)
+
+`recommend_next_door`, `propose_pickup_plan` and `list_gate_record_gaps` compute a recommendation or a finding from the read models and
+change nothing; they take no `idempotencyKey`. They are described, with their rules and answers, on
+[Agent features](/docs/mcp/agent-features).
 
 ## Write tools (L3)
 

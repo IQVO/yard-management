@@ -9,7 +9,7 @@ description: "What yard-management exposes for operators: OpenTelemetry traces a
 # Observability
 
 `yard-management` follows the fleet observability standard ([ADR 0017](/docs/adr/0017-fleet-observability-standard)): every
-long-running binary (`cmd/api`, `cmd/mcp`, `cmd/relay`, `cmd/yard-projector`, `cmd/yard-reports`) calls `telemetry.Setup`, which exports
+long-running binary (`cmd/api`, `cmd/mcp`, `cmd/a2a`, `cmd/relay`, `cmd/yard-projector`, `cmd/yard-reports`) calls `telemetry.Setup`, which exports
 traces and metrics over **OTLP/gRPC** to the OpenTelemetry Collector, and writes JSON logs whose records carry `trace_id` and `span_id`
 when they are written under a span. The service has **no Prometheus endpoint** of its own: the Collector re-publishes the metrics.
 Export never blocks: an unreachable Collector costs telemetry, not availability (the exporters connect lazily, and a failed flush at shutdown is
@@ -50,7 +50,7 @@ Every signal carries `service.name`, `service.version` and `deployment.environme
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `OTEL_SERVICE_NAME` | `yard-management` (api), `yard-management-mcp`, `yard-management-relay`, `yard-management-projector`, `yard-management-reports` | `service.name` |
+| `OTEL_SERVICE_NAME` | `yard-management` (api), `yard-management-mcp`, `yard-management-a2a`, `yard-management-relay`, `yard-management-projector`, `yard-management-reports` | `service.name` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | `localhost:4317` | Collector OTLP/gRPC endpoint, `host:port` or a URL |
 | `SERVICE_VERSION` | `dev` | `service.version` |
 | `ENVIRONMENT` | `local` | `deployment.environment.name` |

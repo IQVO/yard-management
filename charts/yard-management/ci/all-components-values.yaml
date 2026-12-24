@@ -49,8 +49,18 @@ mcp:
   route:
     enabled: true
     parentRefs:
-      - name: warehouse-gateway
-        namespace: kong
+      - name: agent-router
+        namespace: envoy-gateway-system
+        sectionName: http
+a2a:
+  enabled: true
+  httpAddr: ":8093"
+  agentUrl: "http://yard-management-a2a.warehouse-systems.svc.cluster.local:8093/"
+  route:
+    enabled: true
+    parentRefs:
+      - name: agent-router
+        namespace: envoy-gateway-system
         sectionName: http
 sweeps:
   enabled: true

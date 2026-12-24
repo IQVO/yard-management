@@ -55,8 +55,8 @@ analytics/migrations/ analytical schema (embedded)
 
 Dependency rule (`TestHexagonalArchitecture`): `domain` imports nothing outward;
 `application` imports `domain` and its own ports; adapters implement ports and
-never import each other; the five `cmd/*` composition roots wire everything. The
-MCP adapter has its own rule (`TestMCPAdapterDependencyRule`).
+never import each other; the six `cmd/*` composition roots wire everything. The
+MCP and A2A adapters have their own rules (`TestMCPAdapterDependencyRule`, `TestA2AAdapterDependencyRule`).
 
 ## Binaries
 
@@ -64,6 +64,7 @@ MCP adapter has its own rule (`TestMCPAdapterDependencyRule`).
 | --- | --- | --- | --- | --- |
 | `cmd/api` | REST API for visits, trailers, moves, yard checks, policy, sweeps and the yard board; runs the **three Kafka consumers** in-process (a consumer that dies takes the process down); runs the OLTP migrations at boot; optionally serves `/reports/*` from the analytics database | `:8080` (`HTTP_ADDR`) | `/healthz`, `/readyz` | OLTP Postgres, Kafka, optional analytics reader |
 | `cmd/mcp` | MCP server over the same use cases and database; enqueues outbox rows; runs the migrations at boot like the API | `:8090` (`MCP_ADDR`) | `/healthz`, `/readyz` | OLTP Postgres, Kafka (readiness only) |
+| `cmd/a2a` | A2A agent (`yard_status`, `request_yard_move`) over the same use cases and database; enqueues outbox rows; runs the migrations at boot like the API | `:8093` (`A2A_ADDR`) | `/healthz`, `/readyz` | OLTP Postgres |
 | `cmd/relay` | drains the transactional `outbox` onto Kafka as CloudEvents; dead-letters poison rows; no migrations | `:8081` (`RELAY_HEALTH_ADDR`) | `/healthz` | OLTP Postgres, Kafka |
 | `cmd/yard-projector` | only writer of the `analytics` schema: consumes `warehouse.yard-management.analytics`, folds each event, owns the analytical migrations | `:8091` (`ADMIN_ADDR`) | `/healthz`, `/readyz` | analytical Postgres, Kafka |
 | `cmd/yard-reports` | read-only `/reports/*` over the `analytics` schema through a read-only pool | `:8092` (`HTTP_ADDR`) | `/healthz`, `/readyz` | analytical Postgres |

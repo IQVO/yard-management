@@ -41,7 +41,11 @@ type Snapshot struct {
 	ArrivedAt      time.Time
 	DepartedAt     time.Time
 	DwellAlertedAt time.Time
-	Version        int64
+	// DisplacedAt and DisplacedFrom are the last TrailerDisplacementUnresolved
+	// (zero and "" when never, ADR 0022).
+	DisplacedAt   time.Time
+	DisplacedFrom string
+	Version       int64
 }
 
 // Snapshot returns the persisted form (no events: a restored trailer has
@@ -52,7 +56,8 @@ func (t *Trailer) Snapshot() Snapshot {
 		ASNNumbers: shared.Strings(t.asn), OutboundRef: t.outboundRef, Purpose: t.purpose,
 		SealNumber: t.sealNumber, SealState: t.sealState, SealClass: t.sealClass, UnitScheme: t.unitScheme, SecuredBy: t.securedBy, SecuredAt: t.securedAt, SecurerRef: t.securerRef, Classification: t.class, Hold: t.hold, State: t.state, Location: t.loc,
 		DoorWork: t.work, Origin: t.origin, OriginWork: t.originWork, VisitID: t.visitID, AppointmentID: t.appointmentID,
-		ArrivedAt: t.arrivedAt, DepartedAt: t.departedAt, DwellAlertedAt: t.dwellAlertedAt, Version: t.version,
+		ArrivedAt: t.arrivedAt, DepartedAt: t.departedAt, DwellAlertedAt: t.dwellAlertedAt,
+		DisplacedAt: t.displacedAt, DisplacedFrom: t.displacedFrom, Version: t.version,
 	}
 }
 
@@ -85,7 +90,8 @@ func Restore(s Snapshot) (*Trailer, error) {
 		asn: shared.Strings(s.ASNNumbers), outboundRef: s.OutboundRef, purpose: s.Purpose,
 		sealNumber: s.SealNumber, sealState: s.SealState, sealClass: s.SealClass, unitScheme: s.UnitScheme, securedBy: s.SecuredBy, securedAt: s.SecuredAt.UTC(), securerRef: s.SecurerRef, class: s.Classification, hold: s.Hold, state: s.State, loc: s.Location,
 		work: s.DoorWork, origin: s.Origin, originWork: s.OriginWork, visitID: s.VisitID, appointmentID: s.AppointmentID,
-		arrivedAt: s.ArrivedAt.UTC(), departedAt: s.DepartedAt.UTC(), dwellAlertedAt: s.DwellAlertedAt.UTC(), version: s.Version,
+		arrivedAt: s.ArrivedAt.UTC(), departedAt: s.DepartedAt.UTC(), dwellAlertedAt: s.DwellAlertedAt.UTC(),
+		displacedAt: s.DisplacedAt.UTC(), displacedFrom: s.DisplacedFrom, version: s.Version,
 	}, nil
 }
 

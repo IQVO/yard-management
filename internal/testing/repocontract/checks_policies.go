@@ -42,6 +42,20 @@ func CheckRepo(t *testing.T, newStore NewStore) {
 				t.Fatalf("discrepancies %+v", c.Snapshot().Discrepancies)
 			}
 		},
+		"closed checks of a site come newest first and never include an open one (ADR 0021)": closedChecksNewestFirst,
+		"closed checks closing at the same instant list by id descending": func(t *testing.T, s Store) {
+			for _, id := range []string{"yck-1", "yck-3", "yck-2"} {
+				c := NewCheck(t, id, "WH1")
+				must(t, s.Checks.Save(bg, c))
+				must(t, c.Close(nil, T0.Add(time.Hour)))
+				must(t, s.Checks.Save(bg, c))
+			}
+			got, err := s.Checks.ListClosedBySite(bg, "WH1", 10)
+			must(t, err)
+			if len(got) != 3 || got[0].ID() != "yck-3" || got[1].ID() != "yck-2" || got[2].ID() != "yck-1" {
+				t.Fatalf("order = %v", got)
+			}
+		},
 		"one open check per site": func(t *testing.T, s Store) {
 			first := NewCheck(t, "yck-1", "WH1")
 			must(t, s.Checks.Save(bg, first))
@@ -152,4 +166,44 @@ func redeclare(t *testing.T, p *yardpolicy.Policy, lease int) *yardpolicy.Policy
 		t.Fatal(err)
 	}
 	return cp
+}
+
+// closedChecksNewestFirst is the ListClosedBySite contract: newest closed first, open ones and other sites left out.
+func closedChecksNewestFirst(t *testing.T, s Store) {
+	closed := func(id, site string, hours int) {
+		c := NewCheck(t, id, site)
+		must(t, s.Checks.Save(bg, c))
+		must(t, c.RecordObservation(site+"-P1", "ROGUE-"+id))
+		must(t, s.Checks.Save(bg, c))
+		must(t, c.Close(nil, T0.Add(time.Duration(hours)*time.Hour)))
+		must(t, s.Checks.Save(bg, c))
+	}
+	closed("yck-a", "WH1", 1)
+	closed("yck-c", "WH1", 3)
+	closed("yck-b", "WH1", 2)
+	closed("yck-z", "WH2", 9)
+	must(t, s.Checks.Save(bg, NewCheck(t, "yck-open", "WH1"))) // still open: never listed
+	got, err := s.Checks.ListClosedBySite(bg, "WH1", 10)
+	must(t, err)
+	var ids []string
+	for _, c := range got {
+		ids = append(ids, c.ID())
+	}
+	if !reflect.DeepEqual(ids, []string{"yck-c", "yck-b", "yck-a"}) {
+		t.Fatalf("closed checks of WH1 = %v, want newest first without the open one or another site", ids)
+	}
+	if d := got[0].Snapshot().Discrepancies; len(d) != 1 || d[0].Kind != yardcheck.Unexpected || d[0].UnitNumber != "ROGUE-yck-c" {
+		t.Fatalf("discrepancies were not restored: %+v", d)
+	}
+	two, err := s.Checks.ListClosedBySite(bg, "WH1", 2)
+	must(t, err)
+	if len(two) != 2 || two[0].ID() != "yck-c" || two[1].ID() != "yck-b" {
+		t.Fatalf("limit 2 returned %d checks", len(two))
+	}
+	none, err := s.Checks.ListClosedBySite(bg, "WH9", 10)
+	must(t, err)
+	if len(none) != 0 {
+		t.Fatalf("an unknown site lists %d checks", len(none))
+	}
+
 }

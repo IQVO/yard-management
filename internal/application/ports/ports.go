@@ -30,6 +30,11 @@ var ErrNotFound = errors.New("ports: not found")
 // version - 1. The HTTP adapter maps it to 409.
 var ErrConcurrentModification = errors.New("ports: concurrent modification")
 
+// ErrTransactionConflict: the database aborted the unit of work for a deadlock
+// or a serialization failure (SQLSTATE 40P01, 40001). Nothing is wrong with the
+// data; the same work succeeds when run again.
+var ErrTransactionConflict = errors.New("ports: transaction conflict")
+
 // VisitRepo persists YardVisit aggregates. Inside a UnitOfWork it joins the
 // transaction carried in ctx. Save maps the unique index of one open visit
 // per plate and site to yardvisit.ErrVisitAlreadyOpen.
@@ -58,6 +63,9 @@ type TrailerRepo interface {
 	ListOnSite(ctx context.Context, siteID string) ([]*trailer.Trailer, error)
 	// List returns at most limit trailers by arrival, strictly after the keyset position.
 	List(ctx context.Context, f views.TrailerFilter, after *views.Key, limit int) ([]*trailer.Trailer, error)
+	// ListDisplaced returns, by id, at most limit trailers with an id greater than after that carry a displacement
+	// flag for the place they stand at (ADR 0022).
+	ListDisplaced(ctx context.Context, after string, limit int) ([]*trailer.Trailer, error)
 }
 
 // MoveRepo persists YardMove aggregates. Save maps the unique indexes to
@@ -90,6 +98,9 @@ type MoveRepo interface {
 type CheckRepo interface {
 	Save(ctx context.Context, c *yardcheck.Check) error
 	FindByID(ctx context.Context, id string) (*yardcheck.Check, error)
+	// ListClosedBySite returns at most limit CLOSED checks of the site, the latest closed first (ties by id
+	// descending). An open check is never listed (ADR 0021).
+	ListClosedBySite(ctx context.Context, siteID string, limit int) ([]*yardcheck.Check, error)
 }
 
 // InspectionRepo persists Inspection aggregates (ADR 0015). Save maps the
@@ -140,6 +151,9 @@ type Locations interface {
 	// are reserved by no open move; zoneIDs, when not empty, restricts them to those zones and kinds, when
 	// not empty, to spots of those kinds (shared.SpotKindUnknown selects the spots with no kind, ADR 0014).
 	FreeSpots(ctx context.Context, siteID string, zoneIDs []string, kinds []shared.SpotKind, limit int) ([]string, error)
+	// RetiredOccupied returns, by code, up to limit decommissioned slots with a code greater than after that a
+	// PARKED or DOCKED trailer still stands at (ADR 0022).
+	RetiredOccupied(ctx context.Context, after string, limit int) ([]views.LocationInfo, error)
 }
 
 // LocationFeed is the write side of the LocationView.
@@ -193,6 +207,9 @@ type CarrierFeed interface {
 type Closures interface {
 	// Closed reports whether the door is under a not-lifted closure at the instant.
 	Closed(ctx context.Context, doorCode string, at time.Time) (bool, error)
+	// EffectiveDoors returns, ordered by code, up to limit codes greater than
+	// after of the doors under a not-lifted closure at the instant (ADR 0022).
+	EffectiveDoors(ctx context.Context, at time.Time, after string, limit int) ([]string, error)
 }
 
 // ClosureFeed is the write side of the DoorClosureView.

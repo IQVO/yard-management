@@ -78,6 +78,52 @@ func TestMCPAdapterDependencyRule(t *testing.T) {
 	})
 }
 
+// TestA2AAdapterDependencyRule encodes ADR-0020: the A2A inbound adapter is
+// additive, exactly like the MCP one. It may depend only on the application and
+// domain layers (never on an outbound adapter, the REST or MCP adapter, or cmd:
+// the two agent adapters are siblings and each carries its own attribution and
+// idempotency guard), and nothing else in this codebase may depend on it. If
+// some other package started importing internal/adapters/inbound/a2a, the A2A
+// surface would have silently become a dependency other code relies on rather
+// than a pure inbound entrypoint cmd/a2a wires up and nothing else touches.
+func TestA2AAdapterDependencyRule(t *testing.T) {
+	moduleInfo := configuration.Load(modulePath)
+
+	t.Run("a2a adapter depends only on application and domain", func(t *testing.T) {
+		result := archgo.CheckArchitecture(moduleInfo, configuration.Config{
+			DependenciesRules: []*configuration.DependenciesRule{
+				{
+					Package: "**.internal.adapters.inbound.a2a.**",
+					ShouldOnlyDependsOn: &configuration.Dependencies{
+						Internal: []string{
+							"**.internal.adapters.inbound.a2a.**",
+							"**.internal.application.**",
+							"**.internal.domain.**",
+						},
+					},
+				},
+			},
+		})
+
+		assertArchGoPasses(t, result)
+	})
+
+	t.Run("nothing else depends on the a2a adapter", func(t *testing.T) {
+		result := archgo.CheckArchitecture(moduleInfo, configuration.Config{
+			DependenciesRules: []*configuration.DependenciesRule{
+				{
+					Package: "**.internal.**",
+					ShouldNotDependsOn: &configuration.Dependencies{
+						Internal: []string{"**.internal.adapters.inbound.a2a.**"},
+					},
+				},
+			},
+		})
+
+		assertArchGoPasses(t, result)
+	})
+}
+
 // assertArchGoPasses is a shared helper for the two-return-shape arch-go
 // result (DependenciesRuleResult here; the file's other tests use their own
 // assertPass with the same semantics — kept separate to avoid touching

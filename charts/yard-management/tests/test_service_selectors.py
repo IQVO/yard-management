@@ -2,7 +2,7 @@
 """Assert this chart's Service selectors isolate each component.
 
 Why this exists (fleet-wide): `app.kubernetes.io/name` + `instance` are identical
-on every pod a release creates (api, mcp, relay, projector, reports, sweeps). A
+on every pod a release creates (api, mcp, a2a, relay, projector, reports, sweeps). A
 Service that selects on those two alone selects ALL of them -- verified live in
 other fleet charts, where a Kong request for an api /healthz was answered by the
 wrong pod. Every Deployment here carries `app.kubernetes.io/component` in
@@ -11,7 +11,7 @@ Service selects EXACTLY ONE Deployment. This test fails if that ever stops being
 true.
 
 It mirrors warehouse-infra's scripts/check-chart-selectors.py, restricted to the
-components this chart has: api (always), relay (default on, no Service), mcp
+components this chart has: api (always), relay (default on, no Service), mcp and a2a
 (optional, default off), the analytics read side of ADR 0006 -- analytics-projector
 (no Service) and analytics-reports -- and the two sweep CronJobs (default on, no
 Service), run with every other component enabled TOGETHER.
@@ -28,6 +28,7 @@ from pathlib import Path
 
 CHART_DIR = Path(__file__).resolve().parents[1]
 RELEASE = "yard-management"
+NAMESPACE = "default"  # `helm template` without --namespace
 
 # Dummy values, no password: the chart refuses to render without a database
 # source, the Kafka brokers and the three consumer groups (Postgres and Kafka
@@ -55,6 +56,7 @@ def runtime(skip: str | None = None) -> list[str]:
 BASE = runtime()
 ENABLE_EVERYTHING = BASE + [
     "--set", "mcp.enabled=true",
+    "--set", "a2a.enabled=true",
     "--set", "autoscaling.api.enabled=true",
     "--set", "config.shutdownDrainDelay=5s",
     "--set", "relay.outboxPollInterval=500ms",
@@ -148,6 +150,34 @@ def check_mcp(services: dict, deployments: dict, failures: list[str]) -> None:
     for want in ("DATABASE_URL", "MIGRATIONS_DATABASE_URL", "KAFKA_BROKERS", "MCP_ADDR", "LOG_LEVEL", "SHUTDOWN_DRAIN_DELAY"):
         if want not in mcp_env:
             failures.append(f"the MCP Deployment does not render {want}")
+
+
+def check_a2a(services: dict, deployments: dict, failures: list[str]) -> None:
+    a2a = f"{RELEASE}-a2a"
+    if a2a not in services:
+        failures.append("the A2A Service was not rendered with a2a.enabled=true")
+    elif selector_of(services[a2a]).get("app.kubernetes.io/component") != "a2a":
+        failures.append("the A2A Service selector must pin component=a2a")
+    if a2a not in deployments:
+        failures.append("the A2A Deployment was not rendered with a2a.enabled=true")
+        return
+    if command_of(deployments[a2a]) != ["/app/a2a"]:
+        failures.append("the A2A Deployment must run /app/a2a")
+    a2a_env = set(env_names(deployments[a2a]))
+    # cmd/a2a starts no relay and no consumer and dials no Kafka: none of the
+    # api's consumer groups, the relay's tuning or the brokers may reach it.
+    stray = {
+        "KAFKA_BROKERS", "OUTBOX_MAX_ATTEMPTS", "OUTBOX_POLL_INTERVAL", "RELAY_HEALTH_ADDR", "ANALYTICS_READER_DATABASE_URL",
+        "DOCK_SCHEDULING_CONSUMER_GROUP", "FACILITY_CONSUMER_GROUP", "INBOUND_RECEIVING_CONSUMER_GROUP", "MCP_ADDR",
+    } & a2a_env
+    if stray:
+        failures.append(f"the A2A Deployment must not get relay/consumer/Kafka/MCP env: {sorted(stray)}")
+    for want in ("DATABASE_URL", "MIGRATIONS_DATABASE_URL", "A2A_ADDR", "A2A_AGENT_URL", "LOG_LEVEL", "SHUTDOWN_DRAIN_DELAY"):
+        if want not in a2a_env:
+            failures.append(f"the A2A Deployment does not render {want}")
+    want_url = f"http://{a2a}.{NAMESPACE}.svc.cluster.local:8093/"
+    if env_value(deployments[a2a], "A2A_AGENT_URL") != want_url:
+        failures.append(f"A2A_AGENT_URL defaults to {env_value(deployments[a2a], 'A2A_AGENT_URL')!r}, want the Service DNS {want_url!r}")
 
 
 def check_relay(services: dict, deployments: dict, failures: list[str]) -> None:
@@ -246,6 +276,7 @@ def check_components(docs: list[dict], failures: list[str]) -> None:
         failures.append("the api Service selector must pin component=api")
 
     check_mcp(services, deployments, failures)
+    check_a2a(services, deployments, failures)
     check_relay(services, deployments, failures)
     check_analytics(services, deployments, failures)
     check_sweeps(docs, failures)
@@ -312,6 +343,16 @@ def check_refusals(failures: list[str]) -> None:
         ("analytics without a DSN source", BASE + ["--set", "analytics.enabled=true"],
          "neither analytics.url nor analytics.existingSecret"),
         ("a sweep retry budget over the Job deadline", BASE + ["--set", "sweeps.maxAttempts=10"], "worst-case retry budget"),
+        ("a2a without a database source",
+         ["--set", "a2a.enabled=true", "--set", "kafka.brokers=k:9092", "--set", "relay.enabled=false"]
+         + [x for k, v in GROUPS.items() for x in ("--set", f"config.{k}={v}")],
+         "requires database.url or database.existingSecret"),
+        ("a *_MODE through a2a.extraEnv",
+         BASE + ["--set", "a2a.enabled=true", "--set", "a2a.extraEnv[0].name=LAYOUT_MODE", "--set", "a2a.extraEnv[0].value=off"],
+         "a2a.extraEnv sets LAYOUT_MODE"),
+        ("a chart-owned variable through a2a.extraEnv",
+         BASE + ["--set", "a2a.enabled=true", "--set", "a2a.extraEnv[0].name=ENVIRONMENT", "--set", "a2a.extraEnv[0].value=x"],
+         "a2a.extraEnv sets ENVIRONMENT"),
         ("mcp without a database source",
          ["--set", "mcp.enabled=true", "--set", "kafka.brokers=k:9092", "--set", "relay.enabled=false"]
          + [x for k, v in GROUPS.items() for x in ("--set", f"config.{k}={v}")],
@@ -330,10 +371,10 @@ def main() -> int:
 
     check_components(render(ENABLE_EVERYTHING), failures)
 
-    # Default values must not deploy the MCP or analytics components, an HPA or
+    # Default values must not deploy the MCP, A2A or analytics components, an HPA or
     # a route; the relay and the sweeps are on.
     defaults = render(BASE)
-    stray = [d["metadata"]["name"] for d in defaults if d["metadata"]["name"].endswith(("-mcp", "-projector", "-reports", "-analytics"))]
+    stray = [d["metadata"]["name"] for d in defaults if d["metadata"]["name"].endswith(("-mcp", "-a2a", "-projector", "-reports", "-analytics"))]
     stray += [d["kind"] for d in defaults if d.get("kind") in {"HorizontalPodAutoscaler", "Ingress", "HTTPRoute"}]
     if stray:
         failures.append(f"optional components rendered with default values: {stray}")
@@ -357,8 +398,8 @@ def main() -> int:
             print(f"FAIL: {f}")
         return 1
 
-    print("PASS: every Service selects exactly one Deployment (api, mcp, analytics-reports) and no CronJob pod; relay and sweeps "
-          "are on by default; mcp, analytics, HPA and routes are off by default; every cmd/api env var has a dedicated value; the "
+    print("PASS: every Service selects exactly one Deployment (api, mcp, a2a, analytics-reports) and no CronJob pod; relay and sweeps "
+          "are on by default; mcp, a2a, analytics, HPA and routes are off by default; every cmd/api env var has a dedicated value; the "
           "chart refuses to render without a database source, brokers or any consumer group, with kafka switched off, with a "
           "mode or publisher switch through extraEnv, with a grace period under 20s, with a sweep retry budget over the Job "
           "deadline, or with analytics on but no DSN source")

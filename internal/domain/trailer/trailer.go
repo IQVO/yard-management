@@ -96,6 +96,8 @@ type Trailer struct {
 	arrivedAt      time.Time
 	departedAt     time.Time
 	dwellAlertedAt time.Time
+	displacedAt    time.Time
+	displacedFrom  string
 	version        int64
 	events         []shared.Event
 }

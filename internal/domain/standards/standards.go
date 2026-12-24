@@ -153,6 +153,7 @@ var decisions = []Decision{
 	{Event: "InspectionCompleted", Field: "outcome", Variant: "FAILED", Semantics: Semantics{CBVBizStep: CBVInspecting, CBVDisposition: CBVNonConformant}, Reason: reasonNoX12},
 	{Event: "InspectionFailed", Semantics: Semantics{CBVBizStep: CBVInspecting, CBVDisposition: CBVNonConformant}, Reason: reasons(
 		reasonNoX12, "X12 reason code P2 (Waiting Inspection) is a reason, not a status, and does not say the inspection failed")},
+	{Event: "TrailerDisplacementUnresolved", Reason: reasons("a finding this context derives when a closed or retired place still holds a trailer, not a status either standard defines", reasonNoDisposition)},
 	{Event: "YardCheckClosed", Reason: reasons(
 		"a yard check reconciles trailers against spots, while CBV stock_taking and cycle_counting count objects within a location for inventory",
 		reasonNoX12, reasonNoDisposition)},
