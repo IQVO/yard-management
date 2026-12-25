@@ -104,6 +104,19 @@ func orDefault(v, fallback string) string {
 type claimed struct {
 	Type string          `json:"type"`
 	Data json.RawMessage `json:"data"`
+	// Trace is the writing request's W3C context, when it had one.
+	Trace map[string]string `json:"trace"`
+}
+
+// traceHeaders renders the stored W3C context as message headers.
+func traceHeaders(stored map[string]string) []outbox.Header {
+	var out []outbox.Header
+	for _, key := range []string{"traceparent", "tracestate"} {
+		if v := stored[key]; v != "" {
+			out = append(out, outbox.Header{Key: key, Value: v})
+		}
+	}
+	return out
 }
 
 // destination is one topic a row is published to, with the CloudEvents
@@ -185,7 +198,7 @@ func (e *Encoder) message(row outbox.Row, env claimed, d destination) (outbox.Me
 		Key:        []byte(row.AggregID),
 		DataSchema: cloudevents.DataSchema(d.stream, env.Type, schemaVersion),
 		Value:      value,
-		Headers:    []outbox.Header{{Key: ct.Key, Value: string(ct.Value)}},
+		Headers:    append([]outbox.Header{{Key: ct.Key, Value: string(ct.Value)}}, traceHeaders(env.Trace)...),
 	}, "", true
 }
 
@@ -197,12 +210,15 @@ func (e *Encoder) DeadLetter(row outbox.Row, cause string) outbox.Message {
 	if len(cause) > maxCause {
 		cause = cause[:maxCause]
 	}
+	var env claimed
+	_ = json.Unmarshal(row.Payload, &env) // a payload that does not parse has no context
+	headers := []outbox.Header{{Key: "content-type", Value: "application/json"}, {Key: "dlq-reason", Value: cause}}
 	return outbox.Message{
 		EventID: row.EventID,
 		Topic:   orDefault(e.DLQTopic, TopicDLQ),
 		Subject: row.AggregID,
 		Key:     []byte(row.AggregID),
 		Value:   row.Payload,
-		Headers: []outbox.Header{{Key: "content-type", Value: "application/json"}, {Key: "dlq-reason", Value: cause}},
+		Headers: append(headers, traceHeaders(env.Trace)...),
 	}
 }

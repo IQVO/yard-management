@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/claudioed/yard-management/internal/application/errdesc"
+
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/application/views"
 )
@@ -257,7 +259,7 @@ func (c *keyedCall) servePlain(w http.ResponseWriter) {
 	c.next.ServeHTTP(out, c.r)
 	if out.storable() {
 		if err := c.d.Store.Save(ctx, c.record(out)); err != nil {
-			slog.ErrorContext(ctx, "idempotency: the answer could not be stored", "error", logReplacer.Replace(err.Error()))
+			slog.ErrorContext(ctx, "idempotency: the answer could not be stored", "error", errdesc.Describe(err))
 		}
 	}
 	out.flush(w)

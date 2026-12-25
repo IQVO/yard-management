@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/yard-management/internal/adapters/outbound/pgtrace"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -47,7 +49,7 @@ func NewPool(ctx context.Context, databaseURL string) (*pgxpool.Pool, error) {
 		_, err := conn.Exec(ctx, "SET statement_timeout = '"+StatementTimeout+"'")
 		return err
 	}
-	return pgxpool.NewWithConfig(ctx, config)
+	return pgtrace.Instrument(ctx, config, "yard-management")
 }
 
 // querier is the subset of pgx shared by *pgxpool.Pool and pgx.Tx that the

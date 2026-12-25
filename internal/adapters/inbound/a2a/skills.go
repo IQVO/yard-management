@@ -46,9 +46,14 @@ func answer(ctx context.Context, deps Deps, ec *a2asrv.ExecutorContext) a2a.Even
 		return reply(ec, envelope{Problem: prob}, prob.summary())
 	}
 
-	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+logReplacer.Replace(req.Skill))
+	// The skill id is client-chosen: only an advertised one names the span.
+	name := "unknown"
+	if req.Skill == skillYardStatus || req.Skill == skillRequestYardMove {
+		name = req.Skill
+	}
+	ctx, span := otel.Tracer(tracerName).Start(ctx, "a2a.skill "+name)
 	defer span.End()
-	span.SetAttributes(attribute.String("a2a.skill", logReplacer.Replace(req.Skill)))
+	span.SetAttributes(attribute.String("a2a.skill", name))
 
 	dto, prob := run(ctx, deps, req)
 	if prob != nil {

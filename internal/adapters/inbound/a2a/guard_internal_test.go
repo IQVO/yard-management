@@ -113,7 +113,7 @@ func TestKeyedStoresAFinalRefusalAndReplaysIt(t *testing.T) {
 	if !replayed || !errors.As(err, &stored) || stored.slug != "validation" || stored.status != 422 {
 		t.Fatalf("replayed refusal = %v, %v", replayed, err)
 	}
-	if p := problemFromError(err); p.Status != 422 || !strings.HasSuffix(p.Type, "/validation") || p.Title != "Validation failed" || !strings.Contains(p.Detail, "reason must be") {
+	if p := problemFromError(context.Background(), err); p.Status != 422 || !strings.HasSuffix(p.Type, "/validation") || p.Title != "Validation failed" || !strings.Contains(p.Detail, "reason must be") {
 		t.Fatalf("problem = %+v", p)
 	}
 	if stored.Error() == "" {

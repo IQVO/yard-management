@@ -2,13 +2,18 @@ package kafka
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
+
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 
 	ce "github.com/cloudevents/sdk-go/v2/event"
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/claudioed/yard-management/internal/adapters/kafka/cloudevents"
 )
@@ -102,7 +107,9 @@ func (c *Consumer) HandleMessage(ctx context.Context, value []byte) error {
 	logger := defaultLogger(c.Logger)
 	e, err := cloudevents.Decode(value)
 	if err != nil {
-		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "consumer", c.Name, "topic", c.Topic, "error", sanitizeErr(err))
+		// The SDK's error quotes the message, so neither the log nor the span gets it.
+		failSpan(trace.SpanFromContext(ctx), "not a valid CloudEvent")
+		logger.WarnContext(ctx, "skipping a message that is not a valid CloudEvent", "consumer", c.Name, "topic", c.Topic, "error", cloudevents.ErrNotCloudEvent.Error())
 		return nil
 	}
 	handle, ok := c.Handlers[e.Type()]
@@ -132,10 +139,27 @@ func on[D any](fn func(ctx context.Context, e ce.Event, d D) error) HandlerFunc 
 	return func(ctx context.Context, e ce.Event) error {
 		var d D
 		if err := e.DataAs(&d); err != nil {
-			return poisonf("payload of %s does not decode: %v", e.Type(), err)
+			return poisonf("payload of %s does not decode: %s", e.Type(), decodeReason(e, new(D)))
 		}
 		return fn(ctx, e, d)
 	}
+}
+
+// decodeReason says why the data of e does not decode into dst without quoting
+// it: the SDK's DataAs error prints the whole payload.
+func decodeReason(e ce.Event, dst any) string {
+	err := json.Unmarshal(e.Data(), dst)
+	if err == nil {
+		return "unsupported data content type or encoding"
+	}
+	var typeErr *json.UnmarshalTypeError
+	var syntaxErr *json.SyntaxError
+	var timeErr *time.ParseError
+	if errors.As(err, &typeErr) || errors.As(err, &syntaxErr) || errors.As(err, &timeErr) {
+		return errdesc.Describe(err)
+	}
+	// Any other unmarshaller may quote its input.
+	return "invalid value"
 }
 
 // requireNonBlank is poison when any of the named values is blank: such an

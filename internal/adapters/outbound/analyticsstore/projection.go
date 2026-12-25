@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/claudioed/yard-management/internal/application/errdesc"
+
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -60,7 +62,7 @@ func (p *Projection) Apply(ctx context.Context, e report.Event) (bool, error) {
 func classify(e report.Event, err error) error {
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && (strings.HasPrefix(pgErr.Code, "22") || strings.HasPrefix(pgErr.Code, "23")) {
-		return fmt.Errorf("%w: %s %s: %v", report.ErrRejected, e.Kind, e.EventID, err)
+		return fmt.Errorf("%w: %s %s: %s", report.ErrRejected, e.Kind, e.EventID, errdesc.Describe(err))
 	}
 	return err
 }

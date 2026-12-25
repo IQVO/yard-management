@@ -1,6 +1,7 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strings"
@@ -116,16 +117,16 @@ func TestMapErrorUsesTheRestSlugs(t *testing.T) {
 	}
 	for _, tc := range cases {
 		wrapped := fmt.Errorf("context: %w", tc.err)
-		got := mapError(wrapped)
+		got := mapError(context.Background(), wrapped)
 		if !strings.HasPrefix(got.Error(), tc.slug+": ") {
-			t.Errorf("mapError(%v) = %q, want slug %s", tc.err, got, tc.slug)
+			t.Errorf("mapError(context.Background(), %v) = %q, want slug %s", tc.err, got, tc.slug)
 		}
 	}
-	if got := mapError(errors.New("pq: password authentication failed")); got.Error() != "internal-error: an unexpected internal error occurred" {
+	if got := mapError(context.Background(), errors.New("pq: password authentication failed")); got.Error() != "internal-error: an unexpected internal error occurred" {
 		t.Errorf("an untyped error = %q", got)
 	}
 	already := toolError("custom", "detail")
-	if mapError(fmt.Errorf("wrap: %w", already)) != already {
+	if mapError(context.Background(), fmt.Errorf("wrap: %w", already)) != already {
 		t.Error("a tool error was re-mapped")
 	}
 }
