@@ -1,10 +1,13 @@
 package a2a
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/application/usecases"
@@ -150,7 +153,7 @@ func (r *refusal) Error() string { return r.slug + ": " + r.detail }
 // an internal failure, still answered as a problem -- status 500, infrastructure
 // detail withheld -- so the calling agent always receives a structured,
 // machine-readable result.
-func problemFromError(err error) *problem {
+func problemFromError(ctx context.Context, err error) *problem {
 	var stored *refusal
 	if errors.As(err, &stored) {
 		return newProblem(stored.status, stored.slug, titleOf(stored.slug), stored.detail)
@@ -159,7 +162,7 @@ func problemFromError(err error) *problem {
 		e := errorCatalogue[i]
 		return newProblem(e.status, e.slug, e.title, err.Error())
 	}
-	slog.Error("a2a skill failed with an unexpected error", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "a2a skill failed with an unexpected error", "error", errdesc.Describe(err))
 	return newProblem(http.StatusInternalServerError, "internal-error", "An unexpected internal error occurred",
 		"the skill failed; see server logs (trace id in the response metadata)")
 }

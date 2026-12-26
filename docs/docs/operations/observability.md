@@ -8,7 +8,8 @@ description: "What yard-management exposes for operators: OpenTelemetry traces a
 
 # Observability
 
-`yard-management` follows the fleet observability standard ([ADR 0017](/docs/adr/0017-fleet-observability-standard)): every
+`yard-management` follows the fleet observability standard ([ADR 0017](/docs/adr/0017-fleet-observability-standard),
+[ADR 0024](/docs/adr/0024-fleet-observability-standard-v2)): every
 long-running binary (`cmd/api`, `cmd/mcp`, `cmd/a2a`, `cmd/relay`, `cmd/yard-projector`, `cmd/yard-reports`) calls `telemetry.Setup`, which exports
 traces and metrics over **OTLP/gRPC** to the OpenTelemetry Collector, and writes JSON logs whose records carry `trace_id` and `span_id`
 when they are written under a span. The service has **no Prometheus endpoint** of its own: the Collector re-publishes the metrics.
@@ -26,8 +27,19 @@ reach Prometheus, was not checked against a running pod.
 | `yard.visits.checked_in` | counter, `{visit}` | `yard_visits_checked_in_total` | api | Gate check-ins by `outcome` (`admitted`, `rejected`, `refused`) and `reason`, see below. |
 | Go runtime metrics | gauges and counters | `go_*` (for example `go_goroutine_count`) | every binary | Goroutines, heap, GC and scheduler latency, from `go.opentelemetry.io/contrib/instrumentation/runtime`. |
 
-Traces: every request to the api, mcp and reports routers (and the admin port of the projector) produces one server span named after the
-route pattern. The relay and the consumers start no span of their own.
+Traces:
+
+| Span | Emitted by | Notes |
+| --- | --- | --- |
+| server span named after the route pattern | api, mcp, a2a, reports, projector (admin) | `/healthz` and `/readyz` record none |
+| `mcp.tool <name>` | mcp | a call the SDK refuses is `mcp.tool unknown` |
+| `a2a.skill <id>` | a2a | an unadvertised id is `a2a.skill unknown` |
+| `kafka.consume <topic>` | api, projector | continues the producer trace; failures recorded |
+| `kafka.publish <topic>` | relay, and dead-letter publishes of api and projector | |
+| Postgres query spans and pool statistics (`otelpgx`) | every binary with a pool | statement text only, never bound values; an error is its SQLSTATE |
+
+A write made under a span stores its W3C context in the outbox payload (`trace`), and the relay sends it on as the
+`traceparent` header. No span or log line carries a payload, a query string or the text of a Postgres or decoding error.
 
 ### `yard.visits.checked_in`
 
@@ -60,18 +72,16 @@ The chart renders all four on every Deployment that runs a binary (`otel.enabled
 
 ### What is not instrumented
 
-A trace started by a REST or MCP request ends at the outbox insert: the `outbox` table has no column for the trace context, so no
-`traceparent` travels in the Kafka headers (ADR 0017, section 4). The Kafka consumers and the outbox relay have no spans and no metrics of
-their own (the data-level signals below cover them), and `http.server.active_requests` is not wired.
+Kafka has spans but no metrics of its own (the data-level signals below cover backlog and lag),
+`http.server.active_requests` is not wired, and the sweeps CronJobs run `wget`, not a binary.
 
 ## Logs
 
 Every binary writes JSON (`log/slog`) to stdout. `LOG_LEVEL` selects
 `debug`/`info`/`warn`/`error` for the api, mcp, projector and reports; the relay
 always logs at info. A record written with a span-carrying context (the `*Context`
-slog variants, which the access log and the `request failed` line use) also carries
-`trace_id` and `span_id`; the others (startup, shutdown, the consumers and the relay
-loops) carry none. Fields are those of the individual calls:
+slog variants, used on the request and message paths) also carries
+`trace_id` and `span_id`; startup, shutdown and Kafka reader lines carry none. Fields are those of the individual calls:
 
 | Message (abridged) | Level | Fields | Binary |
 | --- | --- | --- | --- |
@@ -107,7 +117,7 @@ the client: the problem detail is `an unexpected error occurred`.
 Sources: `internal/adapters/inbound/kafka/consumer.go` and `loop.go`,
 `internal/adapters/outbound/postgres/outbox_relay.go`,
 `internal/adapters/inbound/http/response.go` and `readiness.go`,
-`internal/adapters/inbound/requestlog/requestlog.go`, the five `cmd/*/main.go` and `cmd/*/telemetry.go`.
+`internal/adapters/httpobs`, the five `cmd/*/main.go` and `cmd/*/telemetry.go`.
 
 ## Probes
 

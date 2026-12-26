@@ -79,24 +79,25 @@ func TestRouterExportsRequestDurationByRoutePattern(t *testing.T) {
 }
 
 // The reports router (cmd/yard-reports) and the probe-only admin router
-// (cmd/yard-projector) are chi routers too: the same Tier 1 histogram.
-// /healthz is the one route the fleet keeps OUT of that histogram (kubelet
-// probes would otherwise dominate every RED panel), so /readyz carries the
-// proof here — and the /healthz exclusion is asserted in the negative.
-func TestReportsAndAdminRoutersExportRequestDuration(t *testing.T) {
+// (cmd/yard-projector) are chi routers too: the same Tier 1 histogram. The
+// probes are kept out of it (kubelet probes would dominate every RED panel).
+func TestReportsAndAdminRoutersKeepProbesOutOfRequestDuration(t *testing.T) {
 	reader := manualMeter(t)
 	reports := inboundhttp.NewReportsRouter(&inboundhttp.Server{ServiceName: "yard-management-reports", Readiness: inboundhttp.NewReadiness(0, 0)})
 	admin := inboundhttp.NewAdminRouter(inboundhttp.NewReadiness(0, 0), nil, "yard-management-projector")
 
-	reports.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/readyz", nil))
-	admin.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/readyz", nil))
+	for _, path := range []string{"/healthz", "/readyz"} {
+		reports.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+		admin.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+	}
+	reports.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/reports/freshness", nil))
 
 	routes := durationRoutes(t, reader)
-	if !routes["/readyz"] {
-		t.Fatalf("http.route labels = %v, want /readyz from both routers", routes)
+	if !routes["/reports/freshness"] {
+		t.Fatalf("http.route labels = %v, want /reports/freshness", routes)
 	}
-	if routes["/healthz"] {
-		t.Fatalf("http.route labels = %v, want /healthz excluded from the histogram", routes)
+	if routes["/healthz"] || routes["/readyz"] {
+		t.Fatalf("http.route labels = %v, want the probes excluded from the histogram", routes)
 	}
 }
 

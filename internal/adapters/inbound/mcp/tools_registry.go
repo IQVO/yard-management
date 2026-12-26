@@ -76,17 +76,17 @@ func addWrite[In writeInput, Out any](server *mcp.Server, d Deps, tool *mcp.Tool
 		args := in.writeMeta()
 		by, err := newInitiator(args.ProposalID, args.ApprovedBy, args.AgentID)
 		if err != nil {
-			return nil, zero, mapError(err)
+			return nil, zero, mapError(ctx, err)
 		}
 		fp, err := fingerprint(tool.Name, in)
 		if err != nil {
-			return nil, zero, mapError(err)
+			return nil, zero, mapError(ctx, err)
 		}
 		out, replayed, err := keyed(withInitiator(ctx, by), d.Idempotency, args.IdempotencyKey, fp, func(ctx context.Context) (Out, error) {
 			return handle(ctx, in)
 		})
 		if err != nil {
-			return nil, zero, mapError(err)
+			return nil, zero, mapError(ctx, err)
 		}
 		if replayed {
 			return &mcp.CallToolResult{Meta: replayMeta}, out, nil

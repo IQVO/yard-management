@@ -54,6 +54,9 @@ func (o *Outbox) Publish(ctx context.Context, events ...shared.Event) error {
 		if err != nil {
 			return err
 		}
+		if payload, err = withTrace(ctx, payload); err != nil {
+			return err
+		}
 		rows = append(rows, row{eventID: o.NewID(), aggregType: e.Entity(), aggregID: e.AggregateID(), payload: payload, occurredAt: e.OccurredAt()})
 	}
 	return o.insert(ctx, rows)

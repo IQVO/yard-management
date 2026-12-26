@@ -19,26 +19,26 @@ import (
 
 func (d Deps) recommendNextDoor(ctx context.Context, in siteInput) (views.NextDoor, error) {
 	out, err := d.Yard.RecommendNextDoor(ctx, in.SiteID)
-	return out, orMapped(err)
+	return out, orMapped(ctx, err)
 }
 
 func (d Deps) proposePickupPlan(ctx context.Context, in proposePickupPlanInput) (views.PickupPlan, error) {
 	at, err := time.Parse(time.RFC3339, in.PickupAt)
 	if err != nil {
-		return views.PickupPlan{}, mapError(shared.Invalid("pickupAt must be an RFC 3339 instant"))
+		return views.PickupPlan{}, mapError(ctx, shared.Invalid("pickupAt must be an RFC 3339 instant"))
 	}
 	out, err := d.Yard.ProposePickupPlan(ctx, usecases.PickupPlanInput{AppointmentID: in.AppointmentID, TrailerID: in.TrailerID, PickupAt: at.UTC()})
-	return out, orMapped(err)
+	return out, orMapped(ctx, err)
 }
 
 func (d Deps) listGateRecordGaps(ctx context.Context, in siteInput) (views.GateRecordGaps, error) {
 	out, err := d.Yard.ListGateRecordGaps(ctx, in.SiteID)
-	return out, orMapped(err)
+	return out, orMapped(ctx, err)
 }
 
 func (d Deps) checkTimeOnSite(ctx context.Context, in checkTimeOnSiteInput) (views.TimeOnSite, error) {
 	out, err := d.Yard.CheckTimeOnSite(ctx, in.VisitID, in.ClaimedMinutes)
-	return out, orMapped(err)
+	return out, orMapped(ctx, err)
 }
 
 // registerAgentTools adds the three L2 recommendation tools and the L1 time-on-site check.

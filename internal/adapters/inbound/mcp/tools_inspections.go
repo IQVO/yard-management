@@ -17,17 +17,17 @@ import (
 
 func (d Deps) getInspection(ctx context.Context, in inspectionIDInput) (views.Inspection, error) {
 	i, err := d.Yard.GetInspection(ctx, in.InspectionID)
-	return i, orMapped(err)
+	return i, orMapped(ctx, err)
 }
 
 func (d Deps) listTrailerInspections(ctx context.Context, in listTrailerInspectionsInput) (pageOut[views.Inspection], error) {
 	limit, after, err := pageParams(in.Limit, in.Cursor)
 	if err != nil {
-		return pageOut[views.Inspection]{}, mapError(err)
+		return pageOut[views.Inspection]{}, mapError(ctx, err)
 	}
 	p, err := d.Yard.ListTrailerInspections(ctx, in.TrailerID, after, limit)
 	if err != nil {
-		return pageOut[views.Inspection]{}, mapError(err)
+		return pageOut[views.Inspection]{}, mapError(ctx, err)
 	}
 	return pageOf(p), nil
 }

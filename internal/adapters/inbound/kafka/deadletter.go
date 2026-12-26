@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/claudioed/yard-management/internal/application/errdesc"
+
 	kafkago "github.com/segmentio/kafka-go"
 )
 
@@ -64,7 +66,10 @@ func (w *dlqWriter) WriteDeadLetter(ctx context.Context, sourceTopic string, msg
 		kafkago.Header{Key: dlqHeaderSourceTopic, Value: []byte(sourceTopic)},
 		kafkago.Header{Key: dlqHeaderCause, Value: []byte(cause.Error())},
 	)
+	ctx, span := startDeadLetter(ctx, w.topic, &out)
+	defer span.End()
 	if err := w.writer.WriteMessages(ctx, out); err != nil {
+		failSpan(span, errdesc.Describe(err))
 		return fmt.Errorf("write dead letter to %s: %w", w.topic, err)
 	}
 	return nil

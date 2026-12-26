@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/application/views"
 	"github.com/claudioed/yard-management/internal/domain/shared"
@@ -141,7 +142,7 @@ func isSweepSkip(err error) bool {
 func tally(ctx context.Context, loc shared.Location, changed bool, err error, count int, failed []error) (int, []error) {
 	if err != nil {
 		slog.InfoContext(ctx, "door-closure sweep could not handle a place; the next pass retries it",
-			"location_kind", string(loc.Kind), "location_code", loc.Code, "error", err.Error())
+			"location_kind", string(loc.Kind), "location_code", loc.Code, "error", errdesc.Describe(err))
 		return count, append(failed, fmt.Errorf("%s %s: %w", loc.Kind, loc.Code, err))
 	}
 	if changed {

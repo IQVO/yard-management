@@ -44,6 +44,7 @@ import (
 	"github.com/claudioed/yard-management/internal/adapters/outbound/analyticsstore"
 	outboundkafka "github.com/claudioed/yard-management/internal/adapters/outbound/kafka"
 	"github.com/claudioed/yard-management/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 )
 
 // shutdownTimeout bounds the admin server drain and the wait for the consumer
@@ -106,7 +107,7 @@ func realMain() int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Getenv); err != nil {
-		slog.Error("yard-projector exited with error", "error", err)
+		slog.Error("yard-projector exited with error", "error", errdesc.Describe(err))
 		return 1
 	}
 	return 0
@@ -143,7 +144,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 	}
 	defer func() {
 		if err := consumer.Close(); err != nil {
-			logger.Error("closing the analytics consumer failed", "error", err)
+			logger.Error("closing the analytics consumer failed", "error", errdesc.Describe(err))
 		}
 	}()
 
@@ -193,7 +194,7 @@ func run(ctx context.Context, getenv func(string) string) error {
 		case err := <-consumerDone:
 			// Cancellation is the expected end; anything else deserves a line.
 			if !errors.Is(err, context.Canceled) {
-				logger.Warn("analytics consumer returned an error at shutdown", "error", err)
+				logger.Warn("analytics consumer returned an error at shutdown", "error", errdesc.Describe(err))
 			}
 		case <-shutdownCtx.Done():
 			logger.Warn("analytics consumer did not stop before the shutdown deadline")

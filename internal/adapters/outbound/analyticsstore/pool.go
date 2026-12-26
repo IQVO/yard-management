@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"net/url"
 
+	"github.com/claudioed/yard-management/internal/adapters/outbound/pgtrace"
+
 	"github.com/golang-migrate/migrate/v4"
 	_ "github.com/golang-migrate/migrate/v4/database/postgres" // the postgres:// driver
 	"github.com/golang-migrate/migrate/v4/source/iofs"
@@ -113,5 +115,9 @@ func newPool(ctx context.Context, databaseURL string, maxConns int32, statementT
 		_, err := conn.Exec(ctx, fmt.Sprintf("SET statement_timeout = '%s'", statementTimeout))
 		return err
 	}
-	return pgxpool.NewWithConfig(ctx, cfg)
+	name := "yard-management-analytics"
+	if readOnly {
+		name = "yard-management-analytics-reader"
+	}
+	return pgtrace.Instrument(ctx, cfg, name)
 }
