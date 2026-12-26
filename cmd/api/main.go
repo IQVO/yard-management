@@ -44,6 +44,7 @@ import (
 
 	inboundhttp "github.com/claudioed/yard-management/internal/adapters/inbound/http"
 	"github.com/claudioed/yard-management/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 )
 
 // shutdownTimeout bounds the HTTP server's graceful drain.
@@ -51,7 +52,7 @@ const shutdownTimeout = 10 * time.Second
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("service exited with error", "error", err)
+		slog.Error("service exited with error", "error", errdesc.Describe(err))
 		os.Exit(1)
 	}
 }
@@ -118,7 +119,7 @@ func serve(ctx context.Context, logger *slog.Logger, httpServer *http.Server, ln
 	case err := <-errCh:
 		return err
 	case consumerErr = <-failed:
-		logger.Error("a consumer died; shutting down", "error", consumerErr)
+		logger.Error("a consumer died; shutting down", "error", errdesc.Describe(consumerErr))
 	case <-sigCtx.Done():
 	}
 

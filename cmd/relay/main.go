@@ -27,6 +27,7 @@ import (
 	outboundkafka "github.com/claudioed/yard-management/internal/adapters/outbound/kafka"
 	"github.com/claudioed/yard-management/internal/adapters/outbound/postgres"
 	"github.com/claudioed/yard-management/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 )
 
 // shutdownGrace bounds the health server's own shutdown.
@@ -55,21 +56,21 @@ func realMain() int {
 	slog.SetDefault(logger)
 	cfg, err := loadConfig(os.Getenv, logger)
 	if err != nil {
-		logger.Error("relay: invalid configuration", "error", err)
+		logger.Error("relay: invalid configuration", "error", errdesc.Describe(err))
 		return 2
 	}
 	// Telemetry (runtime metrics, traces, trace-correlated logs) comes up
 	// once the configuration is accepted and is flushed last.
 	flushTelemetry, err := startTelemetry(logger, loadTelemetryEnv(os.Getenv))
 	if err != nil {
-		logger.Error("relay: telemetry setup failed", "error", err)
+		logger.Error("relay: telemetry setup failed", "error", errdesc.Describe(err))
 		return 1
 	}
 	defer flushTelemetry()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, cfg, logger); err != nil {
-		logger.Error("relay: stopped with an error", "error", err)
+		logger.Error("relay: stopped with an error", "error", errdesc.Describe(err))
 		return 1
 	}
 	logger.Info("relay: stopped")

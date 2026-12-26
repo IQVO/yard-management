@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/application/views"
 	"github.com/claudioed/yard-management/internal/domain/shared"
@@ -130,6 +131,6 @@ func nonFatal(ctx context.Context, code string, err error) error {
 		return err
 	}
 	slog.InfoContext(ctx, "displaced trailer not relocated now",
-		"location_code", code, "error", err.Error())
+		"location_code", code, "error", errdesc.Describe(err))
 	return nil
 }

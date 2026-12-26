@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/claudioed/yard-management/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 	"github.com/claudioed/yard-management/internal/application/ports"
 )
 
@@ -62,7 +63,7 @@ func startTelemetry(logger *slog.Logger, cfg telemetryEnv) (func(), error) {
 		flushCtx, cancel := context.WithTimeout(context.Background(), telemetryFlushTimeout)
 		defer cancel()
 		if err := shutdown(flushCtx); err != nil {
-			logger.Warn("telemetry flush failed on shutdown", "error", err)
+			logger.Warn("telemetry flush failed on shutdown", "error", errdesc.Describe(err))
 		}
 	}, nil
 }
@@ -74,7 +75,7 @@ func startTelemetry(logger *slog.Logger, cfg telemetryEnv) (func(), error) {
 func checkInMetrics(logger *slog.Logger) ports.CheckInMetrics {
 	m, err := telemetry.NewCheckInMetrics()
 	if err != nil {
-		logger.Warn("the yard.visits.checked_in counter is unavailable; check-ins run without it", "error", err)
+		logger.Warn("the yard.visits.checked_in counter is unavailable; check-ins run without it", "error", errdesc.Describe(err))
 		return nil
 	}
 	return m
