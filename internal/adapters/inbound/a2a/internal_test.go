@@ -1,6 +1,7 @@
 package a2a
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strings"
@@ -64,7 +65,7 @@ func TestDecodeStrictAbsentArgumentsAreAnEmptyObject(t *testing.T) {
 // Infrastructure text never reaches an agent: an unrecognised error is a 500
 // with an adapter-owned detail.
 func TestProblemFromErrorWithholdsInfrastructureText(t *testing.T) {
-	p := problemFromError(errors.New("boom: pq: password authentication failed for user yard"))
+	p := problemFromError(context.Background(), errors.New("boom: pq: password authentication failed for user yard"))
 	if p.Status != http.StatusInternalServerError || !strings.HasSuffix(p.Type, "/internal-error") {
 		t.Fatalf("problem = %+v", p)
 	}
@@ -77,7 +78,7 @@ func TestProblemFromErrorWithholdsInfrastructureText(t *testing.T) {
 
 // A typed domain error keeps its message and takes the REST status.
 func TestProblemFromErrorKeepsTypedDomainErrors(t *testing.T) {
-	p := problemFromError(shared.Invalid("reason must be one of ..."))
+	p := problemFromError(context.Background(), shared.Invalid("reason must be one of ..."))
 	if p.Status != http.StatusUnprocessableEntity || !strings.HasSuffix(p.Type, "/validation") || !strings.Contains(p.Detail, "reason must be") {
 		t.Fatalf("problem = %+v", p)
 	}

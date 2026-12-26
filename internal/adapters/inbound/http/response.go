@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 )
 
 // maxBodyBytes bounds a request body; every body here is a few hundred bytes.
@@ -69,7 +71,7 @@ func writeError(w http.ResponseWriter, r *http.Request, err error) {
 	p := problemFor(err)
 	detail := err.Error()
 	if p == internalProblem {
-		slog.ErrorContext(r.Context(), "request failed", "error", logReplacer.Replace(err.Error()), "method", sanitizeLog(r.Method), "path", sanitizeLog(r.URL.Path))
+		slog.ErrorContext(r.Context(), "request failed", "error", errdesc.Describe(err), "method", sanitizeLog(r.Method), "path", sanitizeLog(r.URL.Path))
 		detail = "an unexpected error occurred"
 	}
 	writeProblem(w, r, p, detail)

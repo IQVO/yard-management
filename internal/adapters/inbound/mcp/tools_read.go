@@ -13,7 +13,7 @@ import (
 
 func (d Deps) getYardBoard(ctx context.Context, in siteInput) (views.YardBoard, error) {
 	b, err := d.Yard.GetYardBoard(ctx, in.SiteID)
-	return b, orMapped(err)
+	return b, orMapped(ctx, err)
 }
 
 func (d Deps) listTrailers(ctx context.Context, in listTrailersInput) (pageOut[views.Trailer], error) {
@@ -25,21 +25,21 @@ func (d Deps) listTrailers(ctx context.Context, in listTrailersInput) (pageOut[v
 		err = oneOf(in.Kind, "DRY_VAN", "REEFER", "FLATBED", "CONTAINER")
 	}
 	if err != nil {
-		return pageOut[views.Trailer]{}, mapError(err)
+		return pageOut[views.Trailer]{}, mapError(ctx, err)
 	}
 	f := views.TrailerFilter{
 		SiteID: in.SiteID, State: in.State, Kind: in.Kind, LocationCode: in.LocationCode, UnitNumber: in.UnitNumber, VisitID: in.VisitID,
 	}
 	p, err := d.Yard.ListTrailers(ctx, f, after, limit)
 	if err != nil {
-		return pageOut[views.Trailer]{}, mapError(err)
+		return pageOut[views.Trailer]{}, mapError(ctx, err)
 	}
 	return pageOf(p), nil
 }
 
 func (d Deps) getTrailer(ctx context.Context, in trailerIDInput) (views.Trailer, error) {
 	t, err := d.Yard.GetTrailer(ctx, in.TrailerID)
-	return t, orMapped(err)
+	return t, orMapped(ctx, err)
 }
 
 func (d Deps) listMoves(ctx context.Context, in listMovesInput) (pageOut[views.Move], error) {
@@ -48,12 +48,12 @@ func (d Deps) listMoves(ctx context.Context, in listMovesInput) (pageOut[views.M
 		err = oneOf(in.State, "REQUESTED", "CLAIMED", "COMPLETED", "CANCELLED")
 	}
 	if err != nil {
-		return pageOut[views.Move]{}, mapError(err)
+		return pageOut[views.Move]{}, mapError(ctx, err)
 	}
 	f := views.MoveFilter{SiteID: in.SiteID, State: in.State, TrailerID: in.TrailerID, HostlerRef: in.HostlerRef}
 	p, err := d.Yard.ListMoves(ctx, f, after, limit)
 	if err != nil {
-		return pageOut[views.Move]{}, mapError(err)
+		return pageOut[views.Move]{}, mapError(ctx, err)
 	}
 	return pageOf(p), nil
 }
@@ -64,24 +64,24 @@ func (d Deps) listVisits(ctx context.Context, in listVisitsInput) (pageOut[views
 		err = oneOf(in.State, "CHECKED_IN", "CHECKED_OUT", "REJECTED")
 	}
 	if err != nil {
-		return pageOut[views.Visit]{}, mapError(err)
+		return pageOut[views.Visit]{}, mapError(ctx, err)
 	}
 	f := views.VisitFilter{SiteID: in.SiteID, State: in.State, TractorPlate: in.TractorPlate}
 	p, err := d.Yard.ListVisits(ctx, f, after, limit)
 	if err != nil {
-		return pageOut[views.Visit]{}, mapError(err)
+		return pageOut[views.Visit]{}, mapError(ctx, err)
 	}
 	return pageOf(p), nil
 }
 
 func (d Deps) getVisit(ctx context.Context, in visitIDInput) (views.Visit, error) {
 	v, err := d.Yard.GetVisit(ctx, in.VisitID)
-	return v, orMapped(err)
+	return v, orMapped(ctx, err)
 }
 
 func (d Deps) getYardPolicy(ctx context.Context, in siteInput) (views.YardPolicy, error) {
 	p, err := d.Yard.GetYardPolicy(ctx, in.SiteID)
-	return p, orMapped(err)
+	return p, orMapped(ctx, err)
 }
 
 // dwellReport is the answer of get_yard_dwell_report (the REST report body
@@ -97,7 +97,7 @@ type dwellReport struct {
 func (d Deps) getYardDwellReport(ctx context.Context, in dwellReportInput) (dwellReport, error) {
 	win, err := reportWindow(in)
 	if err != nil {
-		return dwellReport{}, mapError(err)
+		return dwellReport{}, mapError(ctx, err)
 	}
 	out := dwellReport{From: win.From, To: win.To, Rows: []views.DwellRow{}}
 	if win.SiteID != "" {
@@ -108,14 +108,14 @@ func (d Deps) getYardDwellReport(ctx context.Context, in dwellReportInput) (dwel
 	}
 	rows, err := d.Reports.YardDwell(ctx, win)
 	if err != nil {
-		return dwellReport{}, mapError(err)
+		return dwellReport{}, mapError(ctx, err)
 	}
 	if rows != nil {
 		out.Rows = rows
 	}
 	at, ok, err := d.Reports.LastEventAt(ctx)
 	if err != nil {
-		return dwellReport{}, mapError(err)
+		return dwellReport{}, mapError(ctx, err)
 	}
 	if ok {
 		u := at.UTC()
@@ -135,11 +135,11 @@ func reportWindow(in dwellReportInput) (views.ReportWindow, error) {
 }
 
 // orMapped maps a non-nil error and keeps nil.
-func orMapped(err error) error {
+func orMapped(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
-	return mapError(err)
+	return mapError(ctx, err)
 }
 
 // registerReadTools adds the eight read tools (L1); the inspection tools are in tools_inspections.go.

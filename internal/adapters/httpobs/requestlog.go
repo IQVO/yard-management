@@ -1,8 +1,8 @@
-// Package requestlog is the access-log middleware shared by every chi router of
+// Package httpobs is the HTTP observability chain and access log shared by every chi router of
 // this service (the REST adapter and cmd/mcp). It lives in its own package so
 // a binary that serves no REST route (cmd/mcp) logs requests the same way
 // without importing the REST handlers, as the fleet standard lays it out.
-package requestlog
+package httpobs
 
 import (
 	"log/slog"

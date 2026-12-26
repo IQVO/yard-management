@@ -172,14 +172,14 @@ func (e Event) validateArrival(reject func(string, ...any) error) error {
 		return reject("no arrived_at")
 	}
 	if e.Purpose != "" && !validPurposes[e.Purpose] {
-		return reject("purpose %q is not a visit purpose", e.Purpose)
+		return reject("purpose is not a visit purpose")
 	}
 	for i, a := range e.Arrivals {
 		if strings.TrimSpace(a.TrailerID) == "" {
 			return reject("trailers[%d] has no trailer_id", i)
 		}
 		if !validKinds[a.Kind] {
-			return reject("trailers[%d] kind %q is not a trailer kind", i, a.Kind)
+			return reject("trailers[%d] kind is not a trailer kind", i)
 		}
 	}
 	return nil

@@ -70,23 +70,23 @@ func (d Deps) requestYardMove(ctx context.Context, raw json.RawMessage) (skillDT
 	}
 	switch {
 	case blank(args.IdempotencyKey):
-		return skillDTO{}, problemFromError(errKeyRequired)
+		return skillDTO{}, problemFromError(ctx, errKeyRequired)
 	case !validIdempotencyKey(args.IdempotencyKey):
-		return skillDTO{}, problemFromError(errInvalidKey)
+		return skillDTO{}, problemFromError(ctx, errInvalidKey)
 	}
 	by, err := newInitiator(args.ProposalID, args.ApprovedBy, args.AgentID)
 	if err != nil {
-		return skillDTO{}, problemFromError(err)
+		return skillDTO{}, problemFromError(ctx, err)
 	}
 	fp, err := fingerprint(skillRequestYardMove, args, callArgKeys)
 	if err != nil {
-		return skillDTO{}, problemFromError(err)
+		return skillDTO{}, problemFromError(ctx, err)
 	}
 	mv, replayed, err := keyed(withInitiator(ctx, by), d.Idempotency, d.Clock.Now, args.IdempotencyKey, fp, func(ctx context.Context) (views.Move, error) {
 		return d.moveOf(ctx, args)
 	})
 	if err != nil {
-		return skillDTO{}, problemFromError(err)
+		return skillDTO{}, problemFromError(ctx, err)
 	}
 	dto := toMoveDTO(mv)
 	return skillDTO{Move: &dto, Replayed: replayed, summary: dto.summary(replayed)}, nil

@@ -71,7 +71,7 @@ func (d Deps) yardStatus(ctx context.Context, raw json.RawMessage) (skillDTO, *p
 		out, err = d.siteStatus(ctx, strings.TrimSpace(args.SiteID))
 	}
 	if err != nil {
-		return skillDTO{}, problemFromError(err)
+		return skillDTO{}, problemFromError(ctx, err)
 	}
 	return skillDTO{YardStatus: &out, summary: out.summary()}, nil
 }

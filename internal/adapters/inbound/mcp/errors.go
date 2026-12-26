@@ -1,10 +1,13 @@
 package mcp
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/application/usecases"
@@ -131,7 +134,7 @@ func toolError(slug, detail string) error { return &toolErr{slug: slug, detail: 
 // model sees. Typed errors are prefixed with their REST slug and keep their
 // message; anything else is logged and reported generically so
 // infrastructure details (DSNs, SQL) never reach the model.
-func mapError(err error) error {
+func mapError(ctx context.Context, err error) error {
 	var already *toolErr
 	if errors.As(err, &already) {
 		return already
@@ -139,6 +142,6 @@ func mapError(err error) error {
 	if p, ok := problemFor(err); ok {
 		return toolError(p.slug, err.Error())
 	}
-	slog.Error("mcp tool failed with an unexpected error", "error", logReplacer.Replace(err.Error()))
+	slog.ErrorContext(ctx, "mcp tool failed with an unexpected error", "error", errdesc.Describe(err))
 	return toolError("internal-error", "an unexpected internal error occurred")
 }

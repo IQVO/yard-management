@@ -38,7 +38,7 @@ func lhRecordLogs(t *testing.T) *[]string {
 // An unexpected use-case error on a request path can carry request text; it must be logged on one line.
 func TestLogHygiene_A2AUnexpectedErrorIsLoggedOnOneLine(t *testing.T) {
 	values := lhRecordLogs(t)
-	_ = problemFromError(errors.New(lhForged))
+	_ = problemFromError(context.Background(), errors.New(lhForged))
 	if len(*values) == 0 {
 		t.Fatal("an unexpected A2A skill error logged nothing")
 	}

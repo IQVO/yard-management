@@ -138,7 +138,7 @@ func project(ctx context.Context, projection report.Projection, kind report.Kind
 func toReportEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	var d analyticsData
 	if err := evt.DataAs(&d); err != nil {
-		return report.Event{}, fmt.Errorf("decode %s data: %w", kind, err)
+		return report.Event{}, fmt.Errorf("decode %s data: %s", kind, decodeReason(evt, new(analyticsData)))
 	}
 	e := report.Event{
 		Kind: kind, EventID: evt.ID(), At: evt.Time().UTC(), SiteID: d.SiteID,
@@ -160,8 +160,8 @@ func toReportEvent(kind report.Kind, evt ce.Event) (report.Event, error) {
 	if err := parseInstants(&e, d); err != nil {
 		return report.Event{}, fmt.Errorf("%s %s: %w", kind, evt.ID(), err)
 	}
-	if want := e.Subject(); want != evt.Subject() {
-		return report.Event{}, fmt.Errorf("%s %s: payload identifies %q but the subject is %q", kind, evt.ID(), want, evt.Subject())
+	if e.Subject() != evt.Subject() {
+		return report.Event{}, fmt.Errorf("%s %s: the payload identity does not match the subject", kind, evt.ID())
 	}
 	if err := e.Validate(); err != nil {
 		return report.Event{}, err
@@ -186,7 +186,7 @@ func parseInstants(e *report.Event, d analyticsData) error {
 		}
 		at, err := time.Parse(time.RFC3339, f.raw)
 		if err != nil {
-			return fmt.Errorf("%s %q is not an RFC 3339 timestamp", f.field, f.raw)
+			return fmt.Errorf("%s is not an RFC 3339 timestamp", f.field)
 		}
 		*f.dst = at.UTC()
 	}

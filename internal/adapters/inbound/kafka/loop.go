@@ -5,7 +5,10 @@ import (
 	"errors"
 	"log/slog"
 
+	"github.com/claudioed/yard-management/internal/application/errdesc"
+
 	kafkago "github.com/segmentio/kafka-go"
+	"go.opentelemetry.io/otel/trace"
 )
 
 // consumeLoop is the at-least-once run loop shared by the consumers.
@@ -38,18 +41,25 @@ func (l *consumeLoop) run(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		if err := l.handleWithDeadLetter(ctx, policy, sleep, msg); err != nil {
-			return err
-		}
-		// Commit ONLY now. A commit that fails is retried too: the work is
-		// already durable (the processed-events claim), and if the process
-		// dies first the redelivery is skipped by that same claim.
-		if err := l.retryUntilOK(ctx, policy, sleep, "offset commit", msg, func() error {
-			return l.reader.CommitMessages(ctx, msg)
-		}); err != nil {
+		if err := l.process(ctx, policy, sleep, msg); err != nil {
 			return err
 		}
 	}
+}
+
+// process handles one message and commits its offset, inside its consumer span.
+func (l *consumeLoop) process(ctx context.Context, policy RetryPolicy, sleep sleepFunc, msg kafkago.Message) error {
+	ctx, span := startConsume(ctx, msg)
+	defer span.End()
+	if err := l.handleWithDeadLetter(ctx, policy, sleep, msg); err != nil {
+		return err
+	}
+	// Commit ONLY now. A commit that fails is retried too: the work is
+	// already durable (the processed-events claim), and if the process
+	// dies first the redelivery is skipped by that same claim.
+	return l.retryUntilOK(ctx, policy, sleep, "offset commit", msg, func() error {
+		return l.reader.CommitMessages(ctx, msg)
+	})
 }
 
 // handleWithDeadLetter applies one message, deciding what a failure means:
@@ -79,12 +89,14 @@ func (l *consumeLoop) handleWithDeadLetter(ctx context.Context, p RetryPolicy, s
 	var poison *deadLetterError
 	if l.deadLetter != nil && errors.As(err, &poison) {
 		cause := deadLetterCause(err)
+		failSpan(trace.SpanFromContext(ctx), errdesc.Describe(cause))
 		l.logger.ErrorContext(ctx, l.name+" message can never be applied; dead-lettering it without retry",
 			"error", sanitizeErr(cause), "partition", msg.Partition, "offset", msg.Offset)
 		return l.retryUntilOK(ctx, p, sleep, "dead-letter publish", msg, func() error {
 			return l.deadLetter(ctx, msg, cause)
 		})
 	}
+	failSpan(trace.SpanFromContext(ctx), "handling: "+errdesc.Describe(err))
 	return l.retryUntilOK(ctx, p, sleep, "handling", msg, func() error {
 		return l.handle(ctx, msg)
 	})
@@ -106,6 +118,7 @@ func (l *consumeLoop) retryUntilOK(ctx context.Context, p RetryPolicy, sleep sle
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
+		failSpan(trace.SpanFromContext(ctx), what+": "+errdesc.Describe(err))
 		l.logger.ErrorContext(ctx, l.name+" "+what+" failed; retrying the same message",
 			"error", sanitizeErr(err), "partition", msg.Partition, "offset", msg.Offset,
 			"attempt", attempt, "retry_in", delay)
