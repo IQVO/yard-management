@@ -32,6 +32,7 @@ import (
 	inboundhttp "github.com/claudioed/yard-management/internal/adapters/inbound/http"
 	"github.com/claudioed/yard-management/internal/adapters/outbound/analyticsstore"
 	"github.com/claudioed/yard-management/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 )
 
 // shutdownTimeout bounds the HTTP server's graceful drain.
@@ -88,7 +89,7 @@ func realMain() int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	if err := run(ctx, os.Getenv); err != nil {
-		slog.Error("yard-reports exited with error", "error", err)
+		slog.Error("yard-reports exited with error", "error", errdesc.Describe(err))
 		return 1
 	}
 	return 0

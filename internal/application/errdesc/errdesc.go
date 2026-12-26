@@ -37,5 +37,5 @@ func Describe(err error) string {
 	if errors.As(err, &timeErr) {
 		return "invalid timestamp"
 	}
-	return lineBreaks.Replace(err.Error())
+	return lineBreaks.Replace(scrub(err.Error(), err))
 }

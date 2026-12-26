@@ -12,6 +12,7 @@ import (
 	inboundhttp "github.com/claudioed/yard-management/internal/adapters/inbound/http"
 	"github.com/claudioed/yard-management/internal/adapters/outbound/postgres"
 	"github.com/claudioed/yard-management/internal/adapters/outbound/system"
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 	"github.com/claudioed/yard-management/internal/application/ports"
 	"github.com/claudioed/yard-management/internal/application/usecases"
 )
@@ -35,7 +36,7 @@ func retry(ctx context.Context, logger *slog.Logger, what string, fn func() erro
 		if attempt == bootAttempts {
 			break
 		}
-		logger.Warn("boot step failed; retrying", "step", what, "attempt", attempt, "error", err)
+		logger.Warn("boot step failed; retrying", "step", what, "attempt", attempt, "error", errdesc.Describe(err))
 		select {
 		case <-ctx.Done():
 			return ctx.Err()

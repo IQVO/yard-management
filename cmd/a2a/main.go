@@ -47,6 +47,7 @@ import (
 
 	inboundhttp "github.com/claudioed/yard-management/internal/adapters/inbound/http"
 	"github.com/claudioed/yard-management/internal/adapters/outbound/telemetry"
+	"github.com/claudioed/yard-management/internal/application/errdesc"
 )
 
 // shutdownTimeout bounds the HTTP server's graceful drain.
@@ -54,7 +55,7 @@ const shutdownTimeout = 10 * time.Second
 
 func main() {
 	if err := run(context.Background()); err != nil {
-		slog.Error("a2a agent exited with error", "error", err)
+		slog.Error("a2a agent exited with error", "error", errdesc.Describe(err))
 		os.Exit(1)
 	}
 }
