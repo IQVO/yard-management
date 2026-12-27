@@ -10,10 +10,12 @@ import (
 	// this package (TestPostgresIntegrationTestsUseTestcontainers).
 	_ "github.com/testcontainers/testcontainers-go/modules/postgres"
 
+	"github.com/claudioed/yard-management/internal/testing/kafkatest"
 	"github.com/claudioed/yard-management/internal/testing/pgtest"
 )
 
 func TestMain(m *testing.M) {
 	m.Run()
+	kafkatest.Shutdown()
 	pgtest.Shutdown()
 }
